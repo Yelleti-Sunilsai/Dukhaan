@@ -242,7 +242,7 @@ export const StoreSettingsView: React.FC<StoreSettingsViewProps> = ({
               AI Provider
             </div>
             <div className="text-[15px] font-bold text-on-surface">
-              {integrations?.ai.details.activeProvider === 'gemini' ? 'Google Gemini Free' : integrations?.ai.details.activeProvider === 'openrouter' ? 'OpenRouter Free' : 'Offline Rule Fallback'}
+              {integrations?.ai.details.activeProvider === 'openrouter' ? 'OpenRouter AI' : 'Offline Rule Fallback'}
             </div>
             <div className="flex items-center gap-2 pt-1">
               <span

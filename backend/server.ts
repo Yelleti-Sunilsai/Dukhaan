@@ -37,7 +37,7 @@ app.get('/api/integrations/status', (_req, res) => {
   res.json({
     ai: {
       provider: aiStatus.activeProvider,
-      status: aiStatus.geminiStatus === 'Rate limited' ? 'Rate limited' : aiStatus.activeProvider === 'fallback' ? 'Offline fallback' : 'Connected',
+      status: aiStatus.openRouterStatus === 'Rate limited' ? 'Rate limited' : aiStatus.activeProvider === 'fallback' ? 'Offline fallback' : 'Connected',
       details: aiStatus,
     },
     automation: {

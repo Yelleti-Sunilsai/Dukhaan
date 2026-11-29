@@ -5,9 +5,10 @@ export async function interpretWithOpenRouter(
   catalogProducts: Array<{ productId: string; name: string; sellingPrice: number; unit: string }>,
   customers: Array<{ customerId: string; name: string }>,
   apiKey?: string,
-  modelName: string = 'google/gemini-2.0-flash-lite-001'
+  modelName?: string
 ): Promise<AIInterpretationResult> {
   const key = apiKey || process.env.OPENROUTER_API_KEY;
+  const model = modelName || process.env.OPENROUTER_MODEL || 'google/gemini-2.0-flash-lite-001';
   if (!key) {
     throw new Error('OPENROUTER_API_KEY_NOT_CONFIGURED');
   }
@@ -49,7 +50,7 @@ Return JSON matching:
       'X-Title': 'DukaanOS',
     },
     body: JSON.stringify({
-      model: modelName,
+      model: model,
       messages: [{ role: 'user', content: prompt }],
       response_format: { type: 'json_object' },
     }),

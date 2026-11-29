@@ -1,14 +1,12 @@
 import { AIInterpretationResult } from './intentSchema.js';
-import { interpretWithGemini } from './geminiProvider.js';
 import { interpretWithOpenRouter } from './openRouterProvider.js';
 import { interpretWithOllama } from './ollamaProvider.js';
 import { parseWithLocalRules } from './fallbackParser.js';
 
 export interface AIProviderStatus {
-  activeProvider: 'local' | 'ollama' | 'gemini' | 'openrouter' | 'fallback';
+  activeProvider: 'openrouter' | 'local' | 'ollama' | 'fallback';
   localEngineStatus: 'Connected';
   ollamaStatus: 'Connected' | 'Unavailable' | 'Unconfigured';
-  geminiStatus: 'Connected' | 'Rate limited' | 'Unavailable' | 'Unconfigured';
   openRouterStatus: 'Connected' | 'Rate limited' | 'Unavailable' | 'Unconfigured';
   simulatedRateLimit: boolean;
   lastUsedProvider: string;
@@ -16,7 +14,7 @@ export interface AIProviderStatus {
 
 export class AIService {
   private simulateRateLimit: boolean = false;
-  private lastUsedProvider: string = 'local-rules';
+  private lastUsedProvider: string = 'openrouter';
 
   public setSimulateRateLimit(simulate: boolean) {
     this.simulateRateLimit = simulate;
@@ -27,21 +25,19 @@ export class AIService {
   }
 
   public getStatus(): AIProviderStatus {
-    const configuredProvider = (process.env.AI_PROVIDER as any) || 'local';
-    const geminiConfigured = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
+    const configuredProvider = (process.env.AI_PROVIDER as any) || (process.env.OPENROUTER_API_KEY ? 'openrouter' : 'local');
     const openRouterConfigured = Boolean(process.env.OPENROUTER_API_KEY);
 
-    let geminiStatus: AIProviderStatus['geminiStatus'] = geminiConfigured ? 'Connected' : 'Unconfigured';
+    let openRouterStatus: AIProviderStatus['openRouterStatus'] = openRouterConfigured ? 'Connected' : 'Unconfigured';
     if (this.simulateRateLimit) {
-      geminiStatus = 'Rate limited';
+      openRouterStatus = 'Rate limited';
     }
 
     return {
       activeProvider: configuredProvider,
       localEngineStatus: 'Connected',
       ollamaStatus: 'Connected',
-      geminiStatus,
-      openRouterStatus: openRouterConfigured ? 'Connected' : 'Unconfigured',
+      openRouterStatus,
       simulatedRateLimit: this.simulateRateLimit,
       lastUsedProvider: this.lastUsedProvider,
     };
@@ -52,9 +48,20 @@ export class AIService {
     catalogProducts: Array<{ productId: string; name: string; sellingPrice: number; unit: string }>,
     customers: Array<{ customerId: string; name: string }>
   ): Promise<AIInterpretationResult> {
-    const provider = process.env.AI_PROVIDER || 'local';
+    const provider = process.env.AI_PROVIDER || (process.env.OPENROUTER_API_KEY ? 'openrouter' : 'local');
 
-    // 1. If Local Ollama LLM is requested or running
+    // 1. Primary: OpenRouter AI API
+    if ((provider === 'openrouter' || Boolean(process.env.OPENROUTER_API_KEY)) && process.env.OPENROUTER_API_KEY && !this.simulateRateLimit && provider !== 'local-only') {
+      try {
+        const result = await interpretWithOpenRouter(transcript, catalogProducts, customers);
+        this.lastUsedProvider = 'openrouter';
+        return result;
+      } catch (err: any) {
+        console.warn('OpenRouter interpretation failed or rate limited, falling back to local engine:', err.message);
+      }
+    }
+
+    // 2. Local Ollama LLM (if configured)
     if (provider === 'ollama' || provider === 'local-llm') {
       try {
         const result = await interpretWithOllama(transcript, catalogProducts, customers);
@@ -65,29 +72,7 @@ export class AIService {
       }
     }
 
-    // 2. If Gemini is requested or configured and not simulated rate-limited
-    if ((provider === 'gemini' || Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY')) && !this.simulateRateLimit && provider !== 'local-only') {
-      try {
-        const result = await interpretWithGemini(transcript, catalogProducts, customers);
-        this.lastUsedProvider = 'gemini';
-        return result;
-      } catch (err: any) {
-        console.warn('Gemini interpretation failed or not configured, attempting secondary provider:', err.message);
-      }
-    }
-
-    // 3. If OpenRouter is configured
-    if ((provider === 'openrouter' || Boolean(process.env.OPENROUTER_API_KEY)) && process.env.OPENROUTER_API_KEY && !this.simulateRateLimit && provider !== 'local-only') {
-      try {
-        const result = await interpretWithOpenRouter(transcript, catalogProducts, customers);
-        this.lastUsedProvider = 'openrouter';
-        return result;
-      } catch (err: any) {
-        console.warn('OpenRouter interpretation failed, falling back to local NLP engine:', err.message);
-      }
-    }
-
-    // 4. Default: Fast, zero-network Local NLP AI engine (DukaanOS Kirana Domain NLP)
+    // 3. Fallback: Fast, zero-network Local NLP AI engine (DukaanOS Kirana Domain NLP)
     this.lastUsedProvider = 'fallback';
     const localResult = parseWithLocalRules(transcript, catalogProducts, customers);
     return {

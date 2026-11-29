@@ -11,8 +11,8 @@ services:
       - key: PORT
         value: 10000
       - key: AI_PROVIDER
-        value: local
-      - key: GEMINI_API_KEY
-        sync: false
+        value: openrouter
       - key: OPENROUTER_API_KEY
         sync: false
+      - key: OPENROUTER_MODEL
+        value: google/gemini-2.0-flash-lite-001
