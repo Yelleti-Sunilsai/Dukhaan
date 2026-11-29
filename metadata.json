@@ -1,0 +1,6 @@
+{
+  "name": "DukaanOS",
+  "description": "Voice-first AI Kirana store operating system for Ravi General Store — daily POS sales, Bahi-Khata udhaar ledger, inventory alerts, expenses, and Hindi/Hinglish voice billing.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
