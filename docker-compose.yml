@@ -1,0 +1,29 @@
+version: '3.8'
+
+services:
+  dukaanos:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dukaanos-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - AI_PROVIDER=local
+      - EXCEL_FILE_PATH=/app/data/DukaanOS_Business_Data.xlsx
+    volumes:
+      # Persistent volume mount for Excel Business Data store
+      - dukaanos_data:/app/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  dukaanos_data:
+    driver: local

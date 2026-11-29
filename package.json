@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "tsx backend/server.ts",
     "build": "vite build",
-    "start": "tsx backend/server.ts",
+    "build:server": "tsc -p tsconfig.server.json",
+    "build:all": "npm run build && npm run build:server",
+    "start": "NODE_ENV=production tsx backend/server.ts",
+    "start:node": "NODE_ENV=production node dist-server/backend/server.js",
     "test": "tsx backend/src/testAllRequirements.ts",
     "preview": "vite preview",
     "lint": "tsc --noEmit"

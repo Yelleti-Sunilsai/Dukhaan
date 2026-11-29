@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: dukaanos
+    env: node
+    plan: starter
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: AI_PROVIDER
+        value: local
+      # Optional: set GEMINI_API_KEY or OPENROUTER_API_KEY if desired
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+    disk:
+      name: dukaanos-data
+      mountPath: /data
+      sizeGB: 1
