@@ -119,7 +119,7 @@ export class ExcelStorage {
   public lastSyncTime: string = new Date().toISOString();
 
   constructor(filePath?: string) {
-    this.filePath = filePath || path.resolve(process.cwd(), 'DukaanOS_Business_Data.xlsx');
+    this.filePath = filePath || process.env.EXCEL_FILE_PATH || path.resolve(process.cwd(), 'DukaanOS_Business_Data.xlsx');
   }
 
   public getFilePath(): string {
