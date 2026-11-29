@@ -1,0 +1,41 @@
+{
+  "name": "DukaanOS — Complete Automation Workflow Suite",
+  "description": "Six core production workflows for DukaanOS Excel and AI Engine",
+  "workflows": [
+    {
+      "id": "wf-1-transaction-processor",
+      "name": "DukaanOS — Master Transaction Processor",
+      "webhook": "/dukaan/transaction",
+      "method": "POST"
+    },
+    {
+      "id": "wf-2-voice-processor",
+      "name": "DukaanOS — AI Voice Processing",
+      "webhook": "/dukaan/voice",
+      "method": "POST"
+    },
+    {
+      "id": "wf-3-manual-entry",
+      "name": "DukaanOS — Manual Entry",
+      "webhook": "/dukaan/manual",
+      "method": "POST"
+    },
+    {
+      "id": "wf-4-dashboard-data",
+      "name": "DukaanOS — Dashboard Data",
+      "webhook": "/dukaan/dashboard",
+      "method": "GET"
+    },
+    {
+      "id": "wf-5-business-memory",
+      "name": "DukaanOS — Business Memory",
+      "webhook": "/dukaan/memory/query",
+      "method": "POST"
+    },
+    {
+      "id": "wf-6-daily-summary",
+      "name": "DukaanOS — Daily Summary",
+      "trigger": "Schedule: Daily at 21:00"
+    }
+  ]
+}

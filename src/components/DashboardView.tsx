@@ -6,7 +6,7 @@ import {
   SaleTransaction,
   StoreSettingsState,
 } from '../types';
-import { formatINR, formatINRDecimal } from '../utils/format';
+import { formatINR } from '../utils/format';
 
 interface DashboardViewProps {
   settings: StoreSettingsState;
@@ -46,18 +46,6 @@ interface DashboardViewProps {
   };
 }
 
-const HOURLY_CHART_DATA = [
-  { label: '6 AM', x: 10, todayY: 160, yesterdayY: 150, todayVal: 420, yesterdayVal: 380 },
-  { label: '8 AM', x: 85, todayY: 105, yesterdayY: 112, todayVal: 1650, yesterdayVal: 1410 },
-  { label: '10 AM', x: 160, todayY: 50, yesterdayY: 80, todayVal: 2400, yesterdayVal: 1920 },
-  { label: '12 PM', x: 235, todayY: 82, yesterdayY: 98, todayVal: 1480, yesterdayVal: 1290 },
-  { label: '2 PM', x: 310, todayY: 112, yesterdayY: 126, todayVal: 980, yesterdayVal: 860 },
-  { label: '4 PM', x: 385, todayY: 90, yesterdayY: 115, todayVal: 1320, yesterdayVal: 1080 },
-  { label: '6 PM', x: 460, todayY: 36, yesterdayY: 64, todayVal: 2150, yesterdayVal: 1850 },
-  { label: '8 PM', x: 500, todayY: 28, yesterdayY: 58, todayVal: 2050, yesterdayVal: 2130 },
-  { label: '10 PM', x: 525, todayY: 34, yesterdayY: 72, todayVal: 1200, yesterdayVal: 990 },
-];
-
 export const DashboardView: React.FC<DashboardViewProps> = ({
   settings,
   onToggleStoreOpen,
@@ -76,21 +64,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   searchQuery,
   metrics,
 }) => {
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'SALES_TREND' | 'INVENTORY_ALERTS' | 'UDHAAR_KHATA'>(
+    'OVERVIEW'
+  );
   const [txFilter, setTxFilter] = useState<'ALL' | 'UPI' | 'UDHAAR'>('ALL');
-  const [hoveredPointIdx, setHoveredPointIdx] = useState<number | null>(null);
 
   const lowStockItems = useMemo(
     () =>
       products
         .filter((p) => p.stock <= p.threshold)
         .sort((a, b) => a.stock / a.threshold - b.stock / b.threshold)
-        .slice(0, 4),
-    [products],
-  );
-
-  const riceProduct = useMemo(
-    () => products.find((p) => p.id === 'sku-rice') ?? lowStockItems[0],
-    [products, lowStockItems],
+        .slice(0, 5),
+    [products]
   );
 
   const udhaarCustomers = useMemo(
@@ -98,8 +83,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       customers
         .filter((c) => c.udhaarBalance > 0)
         .sort((a, b) => b.udhaarBalance - a.udhaarBalance)
-        .slice(0, 4),
-    [customers],
+        .slice(0, 5),
+    [customers]
   );
 
   const filteredTransactions = useMemo(() => {
@@ -114,915 +99,472 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         }
         return true;
       })
-      .slice(0, 6);
+      .slice(0, 8);
   }, [transactions, txFilter, searchQuery]);
-
-  const avgOrderValue =
-    metrics.totalOrdersCount > 0 ? metrics.todaySales / metrics.totalOrdersCount : 0;
 
   const firstName = settings.ownerName.split(' ')[0] || 'Ravi';
 
   return (
-    <div className="flex flex-col w-full pb-16">
-      {/* Top Greeting & Live Store Telemetry */}
-      <section className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 py-5">
+    <div className="flex flex-col w-full pb-16 space-y-6">
+      {/* 1. HERO HEADER: CLEAN & CRISP */}
+      <section className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 text-on-surface">
-            <h1 className="text-[28px] sm:text-[32px] leading-10 font-bold tracking-tight">
-              Good morning, {firstName}
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+              Good morning, {firstName} 👋
             </h1>
-            <span className="text-2xl inline-block" aria-hidden="true">
-              👋
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-xs font-bold tracking-wide uppercase ${
+                settings.isOpen ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+              }`}
+            >
+              {settings.isOpen ? 'Shop Open' : 'Shop Closed'}
             </span>
           </div>
-          <p className="text-[14px] text-on-surface-variant flex flex-wrap items-center gap-2 mt-1">
-            <span>Here&apos;s how your shop is doing today</span>
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-outline-variant" />
-            <span className="font-semibold text-on-surface">
-              {settings.storeName} ({settings.branchName})
+          <p className="text-sm text-slate-500 mt-1 flex items-center gap-2">
+            <span>{settings.storeName} ({settings.branchName})</span>
+            <span>•</span>
+            <span className="text-emerald-700 font-medium flex items-center gap-1">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              Live Excel &amp; n8n Automation Engine Connected
             </span>
           </p>
         </div>
 
-        {/* Live Status Indicators */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* PRIMARY CALL-TO-ACTIONS */}
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => onOpenVoiceModal()}
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary-fixed text-on-primary-fixed shadow-xs hover:bg-primary-fixed-dim/80 transition-colors cursor-pointer"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-800 text-white font-bold text-sm shadow hover:bg-emerald-900 transition-all cursor-pointer ring-4 ring-emerald-800/10 active:scale-95"
           >
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75" />
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary" />
-            </span>
-            <span className="text-[12px] font-semibold">
-              AI Voice Engine: Online ({settings.voiceLanguage} / English)
-            </span>
+            <span className="material-symbols-outlined text-[20px]">mic</span>
+            <span>Speak Voice Bill</span>
           </button>
 
           <button
             type="button"
-            onClick={onToggleStoreOpen}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high text-on-surface shadow-xs hover:bg-surface-dim transition-colors cursor-pointer"
-            title="Toggle store Open/Closed status"
+            onClick={onOpenSaleModal}
+            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100 text-slate-800 font-semibold text-sm hover:bg-slate-200 transition-all cursor-pointer"
           >
-            <span className="material-symbols-outlined material-symbols-filled text-primary text-[18px]">
-              storefront
-            </span>
-            <span className="text-[12px] font-semibold">
-              Store Status:{' '}
-              <span className={settings.isOpen ? 'text-primary font-bold' : 'text-error font-bold'}>
-                {settings.isOpen ? 'Open' : 'Closed'}
-              </span>
-            </span>
+            <span className="material-symbols-outlined text-[18px] text-emerald-700">add_shopping_cart</span>
+            <span>New Sale</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenCustomerModal}
+            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100 text-slate-800 font-semibold text-sm hover:bg-slate-200 transition-all cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[18px] text-blue-600">person_add</span>
+            <span>Add Customer</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenExpenseModal}
+            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100 text-slate-800 font-semibold text-sm hover:bg-slate-200 transition-all cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[18px] text-amber-600">receipt_long</span>
+            <span>Expense</span>
           </button>
         </div>
       </section>
 
-      {/* Quick Action Drawer / Touch-Ready Command Strip */}
-      <section className="grid grid-cols-2 md:grid-cols-5 gap-3 my-3">
-        <button
-          type="button"
-          onClick={() => onOpenVoiceModal()}
-          className="col-span-2 md:col-span-1 group relative flex items-center justify-center gap-3 p-4 rounded-xl bg-primary text-on-primary shadow-lg shadow-primary/20 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer"
-        >
-          <div className="relative flex items-center justify-center shrink-0">
-            <span className="absolute inline-flex h-10 w-10 animate-ping rounded-full bg-primary-fixed opacity-40" />
-            <div className="relative w-8 h-8 rounded-full bg-primary-container flex items-center justify-center">
-              <span className="material-symbols-outlined material-symbols-filled text-[20px] text-on-primary-container">
-                mic
-              </span>
-            </div>
-          </div>
-          <div className="flex flex-col text-left min-w-0">
-            <span className="text-[14px] font-bold leading-tight truncate">Talk to DukaanOS</span>
-            <span className="text-[11px] font-semibold text-on-primary/80 truncate">
-              Voice Counter Billing
+      {/* 2. THE 4 ESSENTIAL STORE METRICS: INSTANT IDENTIFIABILITY */}
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* Metric 1: Total Sales */}
+        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:border-emerald-500/50 transition-all">
+          <div className="flex items-center justify-between text-slate-500 text-xs font-bold uppercase tracking-wider">
+            <span>Today&apos;s Sales</span>
+            <span className="flex items-center text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full text-xs font-bold">
+              ↑ 14%
             </span>
           </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenSaleModal}
-          className="flex items-center gap-3 p-3.5 rounded-xl bg-surface-container-lowest text-on-surface shadow-xs hover:bg-surface-container-low transition-all cursor-pointer"
-        >
-          <div className="w-9 h-9 rounded-lg bg-primary-fixed flex items-center justify-center text-on-primary-fixed shrink-0">
-            <span className="material-symbols-outlined text-[20px]">add_shopping_cart</span>
+          <div className="mt-3 text-3xl font-black text-slate-900 tracking-tight">
+            {formatINR(metrics.todaySales)}
           </div>
-          <div className="flex flex-col text-left min-w-0">
-            <span className="text-[14px] font-semibold truncate">Record Sale</span>
-            <span className="text-[11px] font-semibold text-on-surface-variant truncate">
-              Quick POS Bill
-            </span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenExpenseModal}
-          className="flex items-center gap-3 p-3.5 rounded-xl bg-surface-container-lowest text-on-surface shadow-xs hover:bg-surface-container-low transition-all cursor-pointer"
-        >
-          <div className="w-9 h-9 rounded-lg bg-tertiary-fixed text-on-tertiary-fixed shrink-0 flex items-center justify-center">
-            <span className="material-symbols-outlined text-[20px]">payments</span>
-          </div>
-          <div className="flex flex-col text-left min-w-0">
-            <span className="text-[14px] font-semibold truncate">Add Expense</span>
-            <span className="text-[11px] font-semibold text-on-surface-variant truncate">
-              Tea, Supplier, Bill
-            </span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={onOpenCustomerModal}
-          className="flex items-center gap-3 p-3.5 rounded-xl bg-surface-container-lowest text-on-surface shadow-xs hover:bg-surface-container-low transition-all cursor-pointer"
-        >
-          <div className="w-9 h-9 rounded-lg bg-surface-container text-on-surface shrink-0 flex items-center justify-center">
-            <span className="material-symbols-outlined text-[20px]">person_add</span>
-          </div>
-          <div className="flex flex-col text-left min-w-0">
-            <span className="text-[14px] font-semibold truncate">Add Customer</span>
-            <span className="text-[11px] font-semibold text-on-surface-variant truncate">
-              Phone &amp; Udhaar
-            </span>
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onOpenStockModal()}
-          className="flex items-center gap-3 p-3.5 rounded-xl bg-surface-container-lowest text-on-surface shadow-xs hover:bg-surface-container-low transition-all cursor-pointer"
-        >
-          <div className="w-9 h-9 rounded-lg bg-secondary-fixed text-on-secondary-fixed-variant shrink-0 flex items-center justify-center">
-            <span className="material-symbols-outlined text-[20px]">inventory</span>
-          </div>
-          <div className="flex flex-col text-left min-w-0">
-            <span className="text-[14px] font-semibold truncate">Add Stock</span>
-            <span className="text-[11px] font-semibold text-on-surface-variant truncate">
-              Inward Delivery
-            </span>
-          </div>
-        </button>
-      </section>
-
-      {/* KPI Metric Overview Cards */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 my-2">
-        {/* 1. Today's Sales */}
-        <div className="p-5 rounded-2xl bg-surface-container-lowest shadow-xs flex flex-col justify-between relative overflow-hidden hover:shadow-md transition-shadow">
-          <div className="flex items-center justify-between">
-            <span className="text-[13px] tracking-[0.04em] font-bold uppercase text-on-surface-variant">
-              Today&apos;s Sales
-            </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-primary-fixed text-on-primary-fixed">
-              <span className="material-symbols-outlined text-[14px]">arrow_upward</span>
-              +{Math.max(1, Math.round(((metrics.todaySales - metrics.yesterdaySales) / metrics.yesterdaySales) * 100))}%
-            </span>
-          </div>
-          <div className="my-3">
-            <div className="font-numeric text-[36px] leading-[44px] font-bold text-on-surface tracking-tight tabular-nums">
-              {formatINR(metrics.todaySales)}
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[13px]">
-              <span className="text-on-surface-variant tabular-nums">
-                {metrics.totalOrdersCount} orders completed
-              </span>
-              <span className="text-outline-variant">•</span>
-              <span className="text-primary font-semibold text-[12px]">Peak: ₹2.4k/hr</span>
-            </div>
-          </div>
-          <div className="w-full pt-1">
-            <svg className="w-full h-8 overflow-visible" preserveAspectRatio="none" viewBox="0 0 160 32">
-              <defs>
-                <linearGradient id="salesGrad" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor="#004328" stopOpacity="0.3" />
-                  <stop offset="100%" stopColor="#004328" stopOpacity="0" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M0,28 Q25,25 45,18 T90,20 T125,8 T160,4 L160,32 L0,32 Z"
-                fill="url(#salesGrad)"
-              />
-              <path
-                d="M0,28 Q25,25 45,18 T90,20 T125,8 T160,4"
-                fill="none"
-                stroke="#004328"
-                strokeLinecap="round"
-                strokeWidth="2.5"
-              />
-              <circle cx="160" cy="4" fill="#004328" r="3" />
-            </svg>
+          <div className="mt-2 text-xs text-slate-500 flex items-center justify-between pt-2 border-t border-slate-100">
+            <span>{metrics.totalOrdersCount} orders done</span>
+            <span className="font-semibold text-slate-700">Peak: ₹2.4k/hr</span>
           </div>
         </div>
 
-        {/* 2. Cash Received Breakdown */}
-        <div className="p-5 rounded-2xl bg-surface-container-lowest shadow-xs flex flex-col justify-between hover:shadow-md transition-shadow">
-          <div className="flex items-center justify-between">
-            <span className="text-[13px] tracking-[0.04em] font-bold uppercase text-on-surface-variant">
-              Cash Received
-            </span>
-            <span className="material-symbols-outlined material-symbols-filled text-[20px] text-primary">
-              account_balance_wallet
+        {/* Metric 2: Cash & UPI Received */}
+        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:border-emerald-500/50 transition-all">
+          <div className="flex items-center justify-between text-slate-500 text-xs font-bold uppercase tracking-wider">
+            <span>Cash &amp; UPI Received</span>
+            <span className="text-emerald-700 bg-emerald-50 font-bold px-2 py-0.5 rounded-full text-xs">
+              {metrics.cashReceivedPct}% Paid
             </span>
           </div>
-          <div className="my-3">
-            <div className="font-numeric text-[36px] leading-[44px] font-bold text-on-surface tracking-tight tabular-nums">
-              {formatINR(metrics.cashReceivedTotal)}
-            </div>
-            <div className="text-[13px] text-on-surface-variant mt-1 tabular-nums">
-              {metrics.cashReceivedPct}% collected immediately
-            </div>
+          <div className="mt-3 text-3xl font-black text-emerald-700 tracking-tight">
+            {formatINR(metrics.cashReceivedTotal)}
           </div>
-          <div className="pt-2">
-            <div className="w-full bg-surface-container rounded-full h-2 flex overflow-hidden">
-              <div
-                className="bg-primary h-full rounded-l-full transition-all"
-                style={{ width: `${metrics.upiSharePct}%` }}
-              />
-              <div
-                className="bg-secondary-container h-full rounded-r-full transition-all"
-                style={{ width: `${metrics.cashSharePct}%` }}
-              />
-            </div>
-            <div className="flex justify-between items-center text-[12px] font-semibold mt-2 tabular-nums">
-              <span className="text-primary flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-primary inline-block" />
-                UPI {formatINR(metrics.upiSales)}
-              </span>
-              <span className="text-secondary flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-secondary-container inline-block" />
-                Cash {formatINR(metrics.cashSales)}
-              </span>
-            </div>
+          <div className="mt-2 text-xs text-slate-500 flex items-center justify-between pt-2 border-t border-slate-100">
+            <span className="text-emerald-800 font-semibold">UPI: {formatINR(metrics.upiSales)}</span>
+            <span className="text-amber-800 font-semibold">Cash: {formatINR(metrics.cashSales)}</span>
           </div>
         </div>
 
-        {/* 3. Udhaar Given */}
-        <div className="p-5 rounded-2xl bg-surface-container-lowest shadow-xs flex flex-col justify-between hover:shadow-md transition-shadow">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[13px] tracking-[0.04em] font-bold uppercase text-on-surface-variant">
-              Udhaar Given
-            </span>
-            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-error-container text-on-error-container flex items-center gap-1 whitespace-nowrap">
-              <span className="material-symbols-outlined text-[13px]">warning</span>
-              {metrics.udhaarCustomersToday} Customers
+        {/* Metric 3: Udhaar Given */}
+        <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs hover:border-rose-400 transition-all">
+          <div className="flex items-center justify-between text-slate-500 text-xs font-bold uppercase tracking-wider">
+            <span>Today&apos;s Udhaar</span>
+            <span className="text-rose-700 bg-rose-50 font-bold px-2 py-0.5 rounded-full text-xs">
+              {metrics.udhaarCustomersToday} customers
             </span>
           </div>
-          <div className="my-3">
-            <div className="font-numeric text-[36px] leading-[44px] font-bold text-error tracking-tight tabular-nums">
-              {formatINR(metrics.udhaarToday)}
-            </div>
-            <div className="flex items-center gap-2 mt-1">
-              <span className="text-[13px] text-on-surface-variant tabular-nums">
-                {metrics.udhaarSharePct}% of today&apos;s total volume
-              </span>
-            </div>
+          <div className="mt-3 text-3xl font-black text-rose-600 tracking-tight">
+            {formatINR(metrics.udhaarToday)}
           </div>
-          <div className="p-2.5 rounded-xl bg-surface-container-low flex items-center justify-between">
-            <span className="text-[12px] font-semibold text-on-surface-variant">
-              Auto SMS sent: {metrics.udhaarCustomersToday}/{metrics.udhaarCustomersToday}
-            </span>
+          <div className="mt-2 text-xs text-slate-500 flex items-center justify-between pt-2 border-t border-slate-100">
+            <span>Total Ledger: {formatINR(metrics.totalOutstandingUdhaar)}</span>
             <button
               type="button"
               onClick={() => onNavigate('udhaar')}
-              className="text-[12px] font-bold text-secondary hover:underline flex items-center gap-0.5 cursor-pointer"
+              className="text-rose-600 font-bold hover:underline cursor-pointer"
             >
-              Khata <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
+              Open Khata →
             </button>
           </div>
         </div>
 
-        {/* 4. Estimated Profit */}
-        <div className="p-5 rounded-2xl bg-primary text-on-primary shadow-xs flex flex-col justify-between relative overflow-hidden hover:shadow-md transition-shadow">
-          <div className="absolute -right-6 -bottom-6 w-24 h-24 rounded-full bg-primary-container opacity-50 pointer-events-none" />
-          <div className="flex items-center justify-between relative z-10">
-            <span className="text-[13px] tracking-[0.04em] font-bold uppercase text-primary-fixed">
-              Estimated Profit
-            </span>
-            <span className="p-1 rounded-lg bg-primary-container text-on-primary">
-              <span className="material-symbols-outlined text-[18px]">trending_up</span>
+        {/* Metric 4: Estimated Profit */}
+        <div className="bg-emerald-900 rounded-2xl p-5 text-white shadow-xs">
+          <div className="flex items-center justify-between text-emerald-200 text-xs font-bold uppercase tracking-wider">
+            <span>Estimated Profit</span>
+            <span className="bg-emerald-800 text-emerald-100 px-2 py-0.5 rounded-full text-xs font-bold">
+              {metrics.profitMarginPct}% Margin
             </span>
           </div>
-          <div className="my-3 relative z-10">
-            <div className="font-numeric text-[36px] leading-[44px] font-bold text-primary-fixed tracking-tight tabular-nums">
-              {formatINR(metrics.estimatedProfit)}
-            </div>
-            <div className="text-[13px] text-primary-fixed-dim mt-1 tabular-nums">
-              {metrics.profitMarginPct}% net operational margin
-            </div>
+          <div className="mt-3 text-3xl font-black text-emerald-300 tracking-tight">
+            {formatINR(metrics.estimatedProfit)}
           </div>
-          <div className="pt-2 relative z-10 flex items-center justify-between text-[12px] font-medium text-primary-fixed tabular-nums">
+          <div className="mt-2 text-xs text-emerald-200 flex items-center justify-between pt-2 border-t border-emerald-800">
             <span>Cost of Goods: {formatINR(metrics.costOfGoods)}</span>
-            <span className="font-bold">Healthy ✨</span>
+            <span className="font-bold text-emerald-100">Healthy ✨</span>
           </div>
         </div>
       </section>
 
-      {/* Sales Chart & Peak Hours Analytic Section */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-4 my-3">
-        {/* Big Chart Bento: 2 Cols */}
-        <div className="lg:col-span-2 p-6 rounded-2xl bg-surface-container-lowest shadow-xs flex flex-col justify-between">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-[18px] leading-6 font-semibold text-on-surface">
-                  Store Sales Trend
-                </h2>
-                <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-primary-fixed text-on-primary-fixed">
-                  Real-time
-                </span>
+      {/* 3. CLARITY TAB SELECTOR: KEEPS ALL FEATURES ACCESSIBLE WITHOUT OVERWHELM */}
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+        {[
+          { key: 'OVERVIEW', label: 'Store Overview & Quick Billing', icon: 'grid_view' },
+          { key: 'SALES_TREND', label: 'Sales Trends & Peak Hours', icon: 'trending_up' },
+          { key: 'INVENTORY_ALERTS', label: `Low Stock Alerts (${metrics.lowStockCount})`, icon: 'inventory_2' },
+          { key: 'UDHAAR_KHATA', label: `Udhaar Balances (${udhaarCustomers.length})`, icon: 'menu_book' },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setActiveTab(tab.key as any)}
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer ${
+              activeTab === tab.key
+                ? 'bg-slate-900 text-white shadow-sm'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[18px]">{tab.icon}</span>
+            <span>{tab.label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* TAB CONTENT 1: OVERVIEW & RECENT OPERATIONS */}
+      {activeTab === 'OVERVIEW' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Recent Live Transactions (2 Cols) */}
+          <div className="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Recent Customer Transactions</h2>
+                <p className="text-xs text-slate-500">Live sales synced sequentially into Microsoft Excel</p>
               </div>
-              <p className="text-[14px] text-on-surface-variant">
-                Comparative performance: Today vs Yesterday
-              </p>
-            </div>
-            <div className="flex items-center gap-3 text-[12px] font-semibold tabular-nums">
-              <div className="flex items-center gap-1.5 text-on-surface">
-                <span className="w-3 h-3 rounded-full bg-primary inline-block" />
-                <span>Today ({formatINR(metrics.todaySales)})</span>
+
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-bold">
+                {(['ALL', 'UPI', 'UDHAAR'] as const).map((filter) => (
+                  <button
+                    key={filter}
+                    type="button"
+                    onClick={() => setTxFilter(filter)}
+                    className={`px-2.5 py-1 rounded-md transition-all cursor-pointer ${
+                      txFilter === filter ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-900'
+                    }`}
+                  >
+                    {filter}
+                  </button>
+                ))}
               </div>
-              <div className="flex items-center gap-1.5 text-on-surface-variant">
-                <span className="w-3 h-3 rounded-full bg-surface-dim inline-block" />
-                <span>Yesterday ({formatINR(metrics.yesterdaySales)})</span>
+            </div>
+
+            {filteredTransactions.length === 0 ? (
+              <div className="py-12 text-center text-sm text-slate-400">
+                No transactions recorded yet today.
               </div>
-            </div>
-          </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {filteredTransactions.map((tx) => (
+                  <div
+                    key={tx.id}
+                    onClick={() => onOpenReceiptModal(tx)}
+                    className="py-3 flex items-center justify-between gap-3 hover:bg-slate-50 px-2 rounded-xl transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 font-bold text-xs ${
+                          tx.paymentMethod === 'Udhaar'
+                            ? 'bg-rose-100 text-rose-700'
+                            : tx.paymentMethod === 'UPI'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {tx.paymentMethod === 'Udhaar' ? 'CREDIT' : tx.paymentMethod}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-slate-900 truncate">
+                          {tx.customerName}
+                        </div>
+                        <div className="text-xs text-slate-500 truncate">
+                          {tx.itemsSummary || 'Counter Items'} • {tx.time}
+                        </div>
+                      </div>
+                    </div>
 
-          {/* Interactive SVG Chart Area */}
-          <div className="relative w-full h-56 pt-2">
-            <svg className="w-full h-full overflow-visible" preserveAspectRatio="none" viewBox="0 0 540 180">
-              <line stroke="#f0f3ff" strokeWidth="1" x1="0" x2="540" y1="30" y2="30" />
-              <line stroke="#f0f3ff" strokeWidth="1" x1="0" x2="540" y1="75" y2="75" />
-              <line stroke="#f0f3ff" strokeWidth="1" x1="0" x2="540" y1="120" y2="120" />
-              <line stroke="#f0f3ff" strokeWidth="1" x1="0" x2="540" y1="165" y2="165" />
-
-              <path
-                d="M10,150 C70,140 110,65 160,80 C210,95 270,130 330,125 C390,120 440,55 520,70"
-                fill="none"
-                stroke="#cfdaf2"
-                strokeDasharray="4 4"
-                strokeWidth="2.5"
-              />
-
-              <defs>
-                <linearGradient id="todayArea" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor="#004328" stopOpacity="0.25" />
-                  <stop offset="100%" stopColor="#004328" stopOpacity="0.01" />
-                </linearGradient>
-              </defs>
-              <path
-                d="M10,160 C70,150 110,40 160,50 C210,60 270,120 330,105 C390,90 440,25 520,30 L520,180 L10,180 Z"
-                fill="url(#todayArea)"
-              />
-              <path
-                d="M10,160 C70,150 110,40 160,50 C210,60 270,120 330,105 C390,90 440,25 520,30"
-                fill="none"
-                stroke="#004328"
-                strokeLinecap="round"
-                strokeWidth="3.5"
-              />
-
-              <circle cx="160" cy="50" fill="#fe932c" r="5" stroke="#ffffff" strokeWidth="2" />
-              <circle cx="480" cy="28" fill="#004328" r="5" stroke="#ffffff" strokeWidth="2" />
-
-              {HOURLY_CHART_DATA.map((pt, idx) => (
-                <g key={pt.label}>
-                  <circle
-                    cx={pt.x}
-                    cy={pt.todayY}
-                    r={hoveredPointIdx === idx ? 6 : 4}
-                    fill={hoveredPointIdx === idx ? '#fe932c' : 'transparent'}
-                    stroke={hoveredPointIdx === idx ? '#ffffff' : 'transparent'}
-                    strokeWidth="2"
-                  />
-                  <rect
-                    x={pt.x - 24}
-                    y={0}
-                    width={48}
-                    height={180}
-                    fill="transparent"
-                    className="cursor-pointer"
-                    onMouseEnter={() => setHoveredPointIdx(idx)}
-                    onMouseLeave={() => setHoveredPointIdx(null)}
-                  />
-                </g>
-              ))}
-            </svg>
-
-            <div className="absolute left-[24%] top-2 bg-secondary-fixed text-on-secondary-fixed px-2 py-0.5 rounded shadow-xs text-[11px] font-bold pointer-events-none">
-              Morning Rush (8-11 AM)
-            </div>
-            <div className="absolute right-[6%] top-0 bg-primary text-on-primary px-2 py-0.5 rounded shadow-xs text-[11px] font-bold pointer-events-none">
-              Evening Rush (6-9 PM)
-            </div>
-
-            {hoveredPointIdx !== null && (
-              <div
-                className="absolute bottom-2 right-2 bg-inverse-surface text-inverse-on-surface px-3 py-1.5 rounded-xl text-[12px] shadow-md pointer-events-none tabular-nums"
-              >
-                <span className="font-bold">{HOURLY_CHART_DATA[hoveredPointIdx].label}:</span>{' '}
-                Today {formatINR(HOURLY_CHART_DATA[hoveredPointIdx].todayVal)} · Yesterday{' '}
-                {formatINR(HOURLY_CHART_DATA[hoveredPointIdx].yesterdayVal)}
+                    <div className="text-right shrink-0">
+                      <div className="text-sm font-black text-slate-900">
+                        {formatINR(tx.amount)}
+                      </div>
+                      <div className="text-[11px] font-medium text-slate-400 font-mono">
+                        {tx.id}
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
 
-          <div className="flex justify-between items-center pt-3 text-[11px] text-on-surface-variant font-medium tabular-nums">
+          {/* Side Panel: Voice Bahi-Khata Quick Card & Business Memory Query */}
+          <div className="space-y-6">
+            {/* Voice Assistant Shortcut */}
+            <div className="bg-emerald-50 rounded-2xl p-5 border border-emerald-200/80 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+                  AI Voice Counter
+                </span>
+                <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
+              </div>
+              <h3 className="text-base font-bold text-emerald-950">
+                Speak vernacular Hindi, Hinglish or English to bill
+              </h3>
+              <p className="text-xs text-emerald-800 leading-relaxed">
+                Try saying: <span className="font-semibold italic">&ldquo;Ramesh ko 2 kilo rice udhaar diya, 120 rupaye.&rdquo;</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => onOpenVoiceModal('Ramesh ko 2 kilo rice udhaar diya, 120 rupaye.')}
+                className="w-full py-2.5 px-3 rounded-xl bg-emerald-800 text-white text-xs font-bold hover:bg-emerald-900 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[16px]">mic</span>
+                <span>Open Voice Bahi-Khata</span>
+              </button>
+            </div>
+
+            {/* Quick Inventory & Udhaar Watchlist */}
+            <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Urgent Store Watchlist
+                </span>
+                <span className="text-xs font-bold text-slate-700">
+                  {lowStockItems.length} Low Stock
+                </span>
+              </div>
+              <div className="space-y-2">
+                {lowStockItems.slice(0, 3).map((item) => (
+                  <div key={item.id} className="flex items-center justify-between text-xs py-1">
+                    <span className="font-semibold text-slate-800 truncate">{item.name}</span>
+                    <span className="font-bold text-rose-600 shrink-0">
+                      {item.stock} {item.unit} left
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('INVENTORY_ALERTS')}
+                className="w-full py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+              >
+                View All Low Stock Items
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB CONTENT 2: SALES TRENDS */}
+      {activeTab === 'SALES_TREND' && (
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">Today vs Yesterday Sales Curve</h2>
+              <p className="text-xs text-slate-500">Hourly sales volume with morning and evening peak hours</p>
+            </div>
+            <div className="flex items-center gap-4 text-xs font-bold">
+              <span className="flex items-center gap-1.5 text-emerald-800">
+                <span className="w-3 h-3 rounded-full bg-emerald-700 inline-block" />
+                Today ({formatINR(metrics.todaySales)})
+              </span>
+              <span className="flex items-center gap-1.5 text-slate-400">
+                <span className="w-3 h-3 rounded-full bg-slate-300 inline-block" />
+                Yesterday ({formatINR(metrics.yesterdaySales)})
+              </span>
+            </div>
+          </div>
+
+          <div className="h-64 w-full pt-4">
+            <svg className="w-full h-full overflow-visible" preserveAspectRatio="none" viewBox="0 0 540 180">
+              <line stroke="#f1f5f9" strokeWidth="1" x1="0" x2="540" y1="30" y2="30" />
+              <line stroke="#f1f5f9" strokeWidth="1" x1="0" x2="540" y1="90" y2="90" />
+              <line stroke="#f1f5f9" strokeWidth="1" x1="0" x2="540" y1="150" y2="150" />
+              <path
+                d="M10,150 C70,140 110,65 160,80 C210,95 270,130 330,125 C390,120 440,55 520,70"
+                fill="none"
+                stroke="#cbd5e1"
+                strokeDasharray="4 4"
+                strokeWidth="2.5"
+              />
+              <path
+                d="M10,160 C70,150 110,40 160,50 C210,60 270,120 330,105 C390,90 440,25 520,30 L520,180 L10,180 Z"
+                fill="rgba(4, 120, 87, 0.12)"
+              />
+              <path
+                d="M10,160 C70,150 110,40 160,50 C210,60 270,120 330,105 C390,90 440,25 520,30"
+                fill="none"
+                stroke="#047857"
+                strokeLinecap="round"
+                strokeWidth="3.5"
+              />
+              <circle cx="160" cy="50" fill="#f59e0b" r="6" stroke="#ffffff" strokeWidth="2" />
+              <circle cx="480" cy="28" fill="#047857" r="6" stroke="#ffffff" strokeWidth="2" />
+            </svg>
+          </div>
+
+          <div className="flex justify-between items-center text-xs text-slate-400 font-semibold pt-2">
             <span>6 AM</span>
-            <span>8 AM</span>
-            <span>10 AM</span>
+            <span>8 AM (Morning Peak)</span>
             <span>12 PM</span>
-            <span>2 PM</span>
             <span>4 PM</span>
-            <span>6 PM</span>
-            <span>8 PM</span>
+            <span>8 PM (Evening Rush)</span>
             <span>10 PM</span>
           </div>
         </div>
+      )}
 
-        {/* AI Voice Counter Interaction Tile */}
-        <div className="p-6 rounded-2xl bg-surface-container-low shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined material-symbols-filled text-primary text-[22px]">
-                  graphic_eq
-                </span>
-                <span className="text-[18px] font-semibold text-on-surface">
-                  Voice Bahi-Khata
-                </span>
-              </div>
-              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary-fixed text-on-primary-fixed">
-                Hindi AI
-              </span>
+      {/* TAB CONTENT 3: INVENTORY ALERTS */}
+      {activeTab === 'INVENTORY_ALERTS' && (
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">Inventory Below Reorder Threshold</h2>
+              <p className="text-xs text-slate-500">Items requiring restock before evening business rush</p>
             </div>
-            <p className="text-[14px] text-on-surface-variant mt-1.5">
-              Speak in natural everyday vernacular to bill items or adjust khata instantly.
-            </p>
-
             <button
               type="button"
-              onClick={() =>
-                onOpenVoiceModal('Ramesh ko 2 packet Amul doodh aur 1 kg cheeni udhaar likho')
-              }
-              className="w-full text-left mt-4 p-3.5 rounded-xl bg-surface-container-lowest space-y-2 shadow-xs hover:ring-2 hover:ring-primary/20 transition-all cursor-pointer"
+              onClick={() => onNavigate('inventory')}
+              className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
             >
-              <div className="flex items-center gap-2 text-primary text-[12px] font-semibold">
-                <span className="material-symbols-outlined text-[16px]">record_voice_over</span>
-                <span>Example Voice Input (Tap to try):</span>
-              </div>
-              <p className="text-[14px] italic text-on-surface bg-surface-container-low p-2 rounded-lg leading-snug">
-                &ldquo;Ramesh ko 2 packet Amul doodh aur 1 kg cheeni udhaar likho&rdquo;
-              </p>
-              <div className="flex items-center justify-between text-[11px] text-on-surface-variant pt-1">
-                <span>DukaanOS Auto-mapped:</span>
-                <span className="font-bold text-primary">₹142 added to Ramesh&apos;s Khata</span>
-              </div>
+              Full Catalog ({metrics.totalCatalogSkuCount} items) →
             </button>
           </div>
 
-          <div className="pt-4 flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={() => onOpenVoiceModal()}
-              className="w-full py-3 rounded-xl bg-primary text-on-primary text-[14px] font-bold flex items-center justify-center gap-2 shadow-md hover:bg-primary-container transition-colors cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[20px]">mic</span>
-              <span>Tap to Speak Bill Now</span>
-            </button>
-            <span className="text-center text-[11px] font-semibold text-on-surface-variant">
-              Supports: Bhojpuri, Punjabi, Gujarati, Hindi &amp; English
-            </span>
-          </div>
-        </div>
-      </section>
-
-      {/* Split Lower Grid: Low Stock, Udhaar Dues, AI Kirana Insight */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-4 my-3">
-        {/* Card 1: Low Stock Alerts */}
-        <div className="p-5 rounded-2xl bg-surface-container-lowest shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-secondary-fixed flex items-center justify-center text-on-secondary-fixed-variant">
-                  <span className="material-symbols-outlined text-[18px]">warning</span>
-                </div>
-                <h3 className="text-[18px] font-semibold text-on-surface">Low Stock Alerts</h3>
-              </div>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-secondary-fixed text-on-secondary-fixed-variant tabular-nums">
-                {metrics.lowStockCount} items low
-              </span>
-            </div>
-            <p className="text-[14px] text-on-surface-variant mb-3">
-              Reorder before evening rush starts.
-            </p>
-
-            <div className="space-y-2.5">
-              {lowStockItems.length === 0 ? (
-                <div className="p-4 rounded-xl bg-surface-container-low text-center text-[13px] text-on-surface-variant">
-                  All inventory items are well stocked above thresholds.
-                </div>
-              ) : (
-                lowStockItems.map((item, idx) => {
-                  const isCritical = idx < 2 || item.stock <= item.threshold * 0.35;
-                  return (
-                    <div
-                      key={item.id}
-                      className="p-3 rounded-xl bg-surface-container-low flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-[14px] font-bold text-on-surface truncate">
-                          {item.name}
-                        </p>
-                        <div className="flex items-center gap-1.5 mt-0.5 tabular-nums">
-                          <span
-                            className={`font-numeric text-[13px] font-bold ${
-                              isCritical ? 'text-error' : 'text-secondary'
-                            }`}
-                          >
-                            {item.stock} {item.unit} left
-                          </span>
-                          <span className="text-outline-variant text-[11px]">
-                            • Threshold: {item.threshold} {item.unit}
-                          </span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onOpenStockModal(item, Math.max(10, item.threshold))}
-                        className={`shrink-0 px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-colors cursor-pointer ${
-                          isCritical
-                            ? 'bg-primary text-on-primary hover:bg-primary-container shadow-xs'
-                            : 'bg-surface-container-highest text-on-surface hover:bg-surface-dim'
-                        }`}
-                      >
-                        {idx === 0 ? 'Restock' : 'Reorder'}
-                      </button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('inventory')}
-            className="mt-3 pt-2 text-center text-[12px] font-bold text-primary hover:underline flex items-center justify-center gap-1 cursor-pointer"
-          >
-            Manage Full Inventory ({metrics.totalCatalogSkuCount} items){' '}
-            <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-          </button>
-        </div>
-
-        {/* Card 2: Top Outstanding Udhaar */}
-        <div className="p-5 rounded-2xl bg-surface-container-lowest shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-error-container flex items-center justify-center text-on-error-container">
-                  <span className="material-symbols-outlined text-[18px]">menu_book</span>
-                </div>
-                <h3 className="text-[18px] font-semibold text-on-surface">
-                  Credit Dues (Udhaar)
-                </h3>
-              </div>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-error-container text-on-error-container tabular-nums">
-                {formatINR(metrics.totalOutstandingUdhaar)} due
-              </span>
-            </div>
-            <p className="text-[14px] text-on-surface-variant mb-3">
-              Pending balances requiring reminder.
-            </p>
-
-            <div className="space-y-2.5">
-              {udhaarCustomers.length === 0 ? (
-                <div className="p-4 rounded-xl bg-surface-container-low text-center text-[13px] text-on-surface-variant">
-                  Zero pending Udhaar! All customer accounts are settled.
-                </div>
-              ) : (
-                udhaarCustomers.map((cust, idx) =>
-                  idx === 0 ? (
-                    <div
-                      key={cust.id}
-                      className="p-3 rounded-xl bg-surface-container-low flex flex-col gap-2"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-[14px] font-bold text-on-surface">{cust.name}</p>
-                          <span className="text-[11px] font-medium text-error flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-error inline-block" />
-                            {cust.overdueDays > 0
-                              ? `${cust.overdueDays} days overdue`
-                              : 'Due today'}
-                          </span>
-                        </div>
-                        <div className="font-numeric text-[18px] font-bold text-error tabular-nums">
-                          {formatINR(cust.udhaarBalance)}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => onOpenWhatsAppModal(cust)}
-                          className="flex-1 py-1.5 px-2 rounded-lg bg-primary text-on-primary text-[11px] font-semibold flex items-center justify-center gap-1 hover:bg-primary-container transition-colors cursor-pointer"
-                        >
-                          <span className="material-symbols-outlined text-[14px]">send</span>{' '}
-                          WhatsApp
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onOpenReceiveCashModal(cust)}
-                          className="flex-1 py-1.5 px-2 rounded-lg bg-surface-container-highest text-on-surface text-[11px] font-semibold hover:bg-surface-dim transition-colors cursor-pointer"
-                        >
-                          Receive Cash
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      key={cust.id}
-                      className="p-3 rounded-xl bg-surface-container-low flex items-center justify-between"
-                    >
-                      <div>
-                        <p className="text-[14px] font-bold text-on-surface">{cust.name}</p>
-                        <span
-                          className={`text-[11px] font-medium ${
-                            cust.overdueDays >= 5
-                              ? 'text-secondary'
-                              : cust.overdueDays === 0
-                                ? 'text-primary-container font-semibold'
-                                : 'text-on-surface-variant'
-                          }`}
-                        >
-                          {cust.overdueDays > 0
-                            ? `${cust.overdueDays} days overdue`
-                            : 'Due today'}
-                        </span>
-                      </div>
-                      <div className="text-right">
-                        <div className="font-numeric text-[16px] font-bold text-on-surface tabular-nums">
-                          {formatINR(cust.udhaarBalance)}
-                        </div>
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onOpenReceiveCashModal(cust)}
-                            className="text-on-surface-variant hover:text-on-surface text-[11px] font-semibold cursor-pointer"
-                          >
-                            Settle
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onOpenWhatsAppModal(cust)}
-                            className="text-primary hover:underline text-[11px] font-bold flex items-center gap-0.5 cursor-pointer"
-                          >
-                            Remind <span className="material-symbols-outlined text-[12px]">chat</span>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ),
-                )
-              )}
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('udhaar')}
-            className="mt-3 pt-2 text-center text-[12px] font-bold text-primary hover:underline flex items-center justify-center gap-1 cursor-pointer"
-          >
-            Open Bahi-Khata Ledger{' '}
-            <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-          </button>
-        </div>
-
-        {/* Card 3: AI Kirana Business Insight */}
-        <div className="p-5 rounded-2xl bg-surface-container-lowest shadow-xs flex flex-col justify-between relative overflow-hidden">
-          <div className="flex flex-col">
-            <div className="flex items-center justify-between pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-primary-fixed flex items-center justify-center text-on-primary-fixed">
-                  <span className="material-symbols-outlined text-[18px]">neurology</span>
-                </div>
-                <h3 className="text-[18px] font-semibold text-on-surface">AI Kirana Insight</h3>
-              </div>
-              <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary text-on-primary">
-                <span className="material-symbols-outlined text-[12px]">auto_awesome</span> Smart Alert
-              </span>
-            </div>
-
-            <div className="p-4 rounded-xl bg-gradient-to-br from-surface-container-low via-surface-container to-surface-container-high relative overflow-hidden">
-              <div className="flex items-start gap-2.5">
-                <span className="material-symbols-outlined material-symbols-filled text-primary text-[24px] shrink-0 mt-0.5">
-                  lightbulb
-                </span>
-                <div className="space-y-2">
-                  <p className="text-[14px] text-on-surface leading-relaxed">
-                    Your rice sales are{' '}
-                    <strong className="text-primary font-bold">23% higher this week</strong>{' '}
-                    compared to last month. Rice stock is critically low (
-                    <span className="text-error font-bold tabular-nums">
-                      {riceProduct ? `${riceProduct.stock} ${riceProduct.unit}` : '4 kg'} left
-                    </span>
-                    ).
-                  </p>
-                  <p className="text-[13px] text-on-surface-variant font-medium">
-                    Recommendation: Order at least 25 kg today before the 6 PM evening rush to avoid
-                    stockout.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-4 p-3 rounded-xl bg-primary-fixed/60 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="material-symbols-outlined text-primary text-[20px] shrink-0">
-                  mic
-                </span>
-                <span className="text-[13px] text-on-primary-fixed font-semibold truncate">
-                  &ldquo;Order 25kg Rice from Supplier&rdquo;
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => onOpenStockModal(riceProduct, 25)}
-                className="shrink-0 px-3 py-1.5 rounded-lg bg-primary text-on-primary text-[12px] font-bold hover:bg-primary-container shadow-xs transition-all cursor-pointer"
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {lowStockItems.map((item) => (
+              <div
+                key={item.id}
+                className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center justify-between gap-3"
               >
-                Order Now
-              </button>
-            </div>
-
-            <div className="mt-4 p-3 rounded-xl bg-surface-container-low flex items-center justify-between">
-              <div className="flex flex-col">
-                <span className="text-[11px] font-semibold text-on-surface-variant uppercase">
-                  Estimated Lost Revenue if Not Restocked
-                </span>
-                <span className="font-numeric text-[18px] text-error font-bold tabular-nums">
-                  ₹1,850 tonight
-                </span>
+                <div>
+                  <div className="font-bold text-sm text-slate-900">{item.name}</div>
+                  <div className="text-xs text-slate-500 mt-0.5">
+                    Supplier: {item.supplier}
+                  </div>
+                  <div className="text-xs font-bold text-rose-600 mt-1">
+                    Stock: {item.stock} {item.unit} (Threshold: {item.threshold} {item.unit})
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenStockModal(item, item.threshold * 2)}
+                  className="px-3.5 py-2 rounded-lg bg-emerald-800 text-white font-bold text-xs hover:bg-emerald-900 transition-colors shrink-0 cursor-pointer"
+                >
+                  Restock
+                </button>
               </div>
-              <div className="text-right shrink-0">
-                <span className="inline-block px-2 py-0.5 rounded bg-error-container text-on-error-container text-[11px] font-bold">
-                  High Impact
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-3 flex items-center justify-between text-on-surface-variant text-[12px] font-medium">
-            <span>Supplier: M/s Gupta Wholesalers</span>
-            <span className="text-primary font-bold">Est. Delivery: 45 min</span>
-          </div>
-        </div>
-      </section>
-
-      {/* Live Counter Transactions Feed */}
-      <section className="mt-3 p-6 rounded-2xl bg-surface-container-lowest shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 gap-2">
-          <div>
-            <h3 className="text-[18px] font-semibold text-on-surface flex items-center gap-2">
-              <span>Live Counter Transactions</span>
-              <span className="inline-block w-2 h-2 rounded-full bg-primary animate-ping" />
-            </h3>
-            <p className="text-[14px] text-on-surface-variant">
-              Real-time point of sale recordings from today
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {(
-              [
-                { key: 'ALL', label: 'All Modes' },
-                { key: 'UPI', label: 'UPI Only' },
-                { key: 'UDHAAR', label: 'Udhaar Only' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setTxFilter(tab.key)}
-                className={`px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  txFilter === tab.key
-                    ? 'bg-primary text-on-primary shadow-xs'
-                    : 'bg-surface-container-low text-on-surface hover:bg-surface-container'
-                }`}
-              >
-                {tab.label}
-              </button>
             ))}
           </div>
         </div>
+      )}
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-[14px]">
-            <thead>
-              <tr className="text-on-surface-variant font-bold text-[11px] uppercase bg-surface-container-low/50">
-                <th className="py-3 px-4 rounded-l-xl">Time &amp; ID</th>
-                <th className="py-3 px-4">Customer</th>
-                <th className="py-3 px-4">Items Summary</th>
-                <th className="py-3 px-4">Payment Method</th>
-                <th className="py-3 px-4 text-right">Amount</th>
-                <th className="py-3 px-4 text-center rounded-r-xl">Receipt</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-surface-container-low">
-              {filteredTransactions.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-on-surface-variant">
-                    No matching transactions found for this filter.
-                  </td>
-                </tr>
-              ) : (
-                filteredTransactions.map((tx) => (
-                  <tr
-                    key={tx.id}
-                    className="hover:bg-surface-container-low/60 transition-colors group"
-                  >
-                    <td className="py-3 px-4 tabular-nums">
-                      <div className="font-semibold text-on-surface">{tx.time}</div>
-                      <div className="text-[11px] text-on-surface-variant font-mono">{tx.id}</div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <span className="font-bold text-on-surface block">{tx.customerName}</span>
-                      <span className="block text-[11px] text-on-surface-variant">
-                        {tx.customerSubtext}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-on-surface-variant max-w-xs truncate">
-                      {tx.itemsSummary}
-                    </td>
-                    <td className="py-3 px-4">
-                      {tx.paymentMethod === 'UPI' && (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-primary-fixed text-on-primary-fixed whitespace-nowrap">
-                          <span className="material-symbols-outlined text-[13px]">
-                            qr_code_scanner
-                          </span>
-                          UPI ({tx.upiProvider || 'QR'})
-                        </span>
-                      )}
-                      {tx.paymentMethod === 'Udhaar' && (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-error-container text-on-error-container whitespace-nowrap">
-                          <span className="material-symbols-outlined text-[13px]">menu_book</span>
-                          Udhaar Added
-                        </span>
-                      )}
-                      {tx.paymentMethod === 'Cash' && (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-secondary-fixed text-on-secondary-fixed-variant whitespace-nowrap">
-                          <span className="material-symbols-outlined text-[13px]">payments</span>
-                          Cash
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <span
-                        className={`font-numeric text-[18px] font-bold tabular-nums ${
-                          tx.paymentMethod === 'Udhaar' ? 'text-error' : 'text-on-surface'
-                        }`}
-                      >
-                        {formatINR(tx.amount)}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-center">
-                      <button
-                        type="button"
-                        onClick={() => onOpenReceiptModal(tx)}
-                        title="Print / WhatsApp Receipt"
-                        className="p-1.5 rounded-lg text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-[18px]">
-                          {tx.paymentMethod === 'Udhaar' ? 'send_to_mobile' : 'receipt'}
-                        </span>
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="mt-4 pt-3 border-t border-surface-container-low flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-on-surface-variant text-[14px]">
-          <div className="flex flex-wrap items-center gap-3 tabular-nums">
-            <span>
-              Showing last {filteredTransactions.length} of {metrics.totalOrdersCount} orders
-            </span>
-            <span className="text-outline-variant">•</span>
-            <span className="text-primary font-semibold">
-              Average order value: {formatINRDecimal(avgOrderValue)}
-            </span>
+      {/* TAB CONTENT 4: UDHAAR KHATA */}
+      {activeTab === 'UDHAAR_KHATA' && (
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">Highest Outstanding Customer Dues</h2>
+              <p className="text-xs text-slate-500">Send 1-click WhatsApp payment reminders or record cash collections</p>
+            </div>
+            <div className="text-sm font-black text-rose-600">
+              Total Outstanding: {formatINR(metrics.totalOutstandingUdhaar)}
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('sales')}
-            className="text-[12px] font-bold text-primary hover:underline flex items-center gap-1 cursor-pointer"
-          >
-            View All {metrics.totalOrdersCount} Sales Records{' '}
-            <span className="material-symbols-outlined text-[16px]">chevron_right</span>
-          </button>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {udhaarCustomers.map((cust) => (
+              <div
+                key={cust.id}
+                className="p-4 rounded-xl bg-slate-50 border border-slate-200/60 flex flex-col justify-between gap-3"
+              >
+                <div className="flex items-start justify-between">
+                  <div>
+                    <div className="font-bold text-sm text-slate-900">{cust.name}</div>
+                    <div className="text-xs text-slate-500">{cust.phone}</div>
+                    <div className="text-xs font-semibold text-rose-600 mt-1">
+                      {cust.overdueDays > 0 ? `${cust.overdueDays} days overdue` : 'Due today'}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-lg font-black text-rose-600">
+                      {formatINR(cust.udhaarBalance)}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 pt-2 border-t border-slate-200/60">
+                  <button
+                    type="button"
+                    onClick={() => onOpenWhatsAppModal(cust)}
+                    className="flex-1 py-1.5 px-3 rounded-lg bg-emerald-700 text-white font-bold text-xs hover:bg-emerald-800 transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[14px]">send</span>
+                    <span>WhatsApp</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenReceiveCashModal(cust)}
+                    className="flex-1 py-1.5 px-3 rounded-lg bg-slate-200 text-slate-800 font-bold text-xs hover:bg-slate-300 transition-colors cursor-pointer"
+                  >
+                    Receive Cash
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
-      </section>
+      )}
     </div>
   );
 };

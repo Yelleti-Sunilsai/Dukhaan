@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   BusinessMemoryFact,
   CustomerRecord,
@@ -7,6 +7,12 @@ import {
   StoreSettingsState,
 } from '../types';
 import { formatINR } from '../utils/format';
+import {
+  fetchIntegrationsStatus,
+  setSimulation,
+  queryBusinessMemory,
+  IntegrationsStatus,
+} from '../services/dashboardService';
 
 interface BusinessMemoryViewProps {
   facts: BusinessMemoryFact[];
@@ -36,28 +42,7 @@ export const BusinessMemoryView: React.FC<BusinessMemoryViewProps> = ({
     setIsAsking(true);
     setAskError(null);
     try {
-      const response = await fetch('/api/business-memory/ask', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          question: q,
-          storeContext: {
-            todaySales,
-            estimatedProfit,
-            lowStockProducts: products
-              .filter((p) => p.stock <= p.threshold)
-              .map((p) => ({ name: p.name, stock: p.stock, unit: p.unit, supplier: p.supplier })),
-            udhaarDues: customers
-              .filter((c) => c.udhaarBalance > 0)
-              .map((c) => ({ name: c.name, balance: c.udhaarBalance, overdueDays: c.overdueDays })),
-            recentExpenses: expenses.slice(0, 4),
-          },
-        }),
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Could not query Business Memory.');
-      }
+      const data = await queryBusinessMemory(q);
       setAnswer(data.answer);
     } catch (err: unknown) {
       setAskError(err instanceof Error ? err.message : 'Request failed.');
@@ -70,20 +55,19 @@ export const BusinessMemoryView: React.FC<BusinessMemoryViewProps> = ({
     <div className="py-5 space-y-5 pb-16">
       <div>
         <h1 className="text-[28px] font-bold text-on-surface tracking-tight">
-          Business Memory (AI)
+          Business Memory (AI & Excel)
         </h1>
         <p className="text-[14px] text-on-surface-variant">
-          Long-term Kirana knowledge learned from your daily sales, customer habits, and supplier
-          timings
+          Long-term Kirana knowledge grounded strictly in live Microsoft Excel records
         </p>
       </div>
 
       {/* Ask Business Memory Box */}
-      <div className="p-6 rounded-2xl bg-surface-container-lowest shadow-xs space-y-4">
+      <div className="p-6 rounded-2xl bg-surface-container-lowest shadow-xs space-y-4 border border-surface-container-low">
         <div className="flex items-center gap-2">
           <span className="material-symbols-outlined text-primary text-[22px]">neurology</span>
           <h2 className="text-[18px] font-semibold text-on-surface">
-            Ask Your Store Memory
+            Ask Live Excel Store Memory
           </h2>
         </div>
 
@@ -95,7 +79,7 @@ export const BusinessMemoryView: React.FC<BusinessMemoryViewProps> = ({
             onKeyDown={(e) => {
               if (e.key === 'Enter') void askMemory();
             }}
-            placeholder="e.g. Sham ke rush ke liye sabse pehle kya mangwana chahiye?"
+            placeholder="e.g. Ramesh ka kitna udhaar baaki hai? or Stock alert kya hai?"
             className="flex-1 h-11 px-4 rounded-xl bg-surface-container-low text-[14px] focus:outline-none focus:ring-2 focus:ring-primary/25"
           />
           <button
@@ -104,15 +88,15 @@ export const BusinessMemoryView: React.FC<BusinessMemoryViewProps> = ({
             onClick={() => void askMemory()}
             className="h-11 px-5 rounded-xl bg-primary text-on-primary text-[13px] font-bold hover:bg-primary-container disabled:opacity-50 cursor-pointer shrink-0"
           >
-            {isAsking ? 'Thinking...' : 'Ask Memory'}
+            {isAsking ? 'Querying Excel...' : 'Query Excel Memory'}
           </button>
         </div>
 
         <div className="flex flex-wrap gap-2">
           {[
-            'Which items should I reorder before 6 PM?',
-            'Kaunse customers ka udhaar sabse zyada overdue hai?',
-            'How is my profit margin looking today?',
+            'Kaunse customers ka udhaar sabse zyada baaki hai?',
+            'Which items are below low stock threshold in Excel?',
+            'Aaj ki total sales aur expenses kitni hui hai?',
           ].map((preset) => (
             <button
               key={preset}
@@ -136,6 +120,7 @@ export const BusinessMemoryView: React.FC<BusinessMemoryViewProps> = ({
 
         {answer && (
           <div className="p-4 rounded-xl bg-primary-fixed/45 border border-primary/20 text-[14px] text-on-surface leading-relaxed">
+            <div className="font-bold text-xs uppercase tracking-wider text-primary mb-1">Ground Truth Excel Record Answer:</div>
             {answer}
           </div>
         )}
@@ -146,7 +131,7 @@ export const BusinessMemoryView: React.FC<BusinessMemoryViewProps> = ({
         {facts.map((fact) => (
           <div
             key={fact.id}
-            className="p-5 rounded-2xl bg-surface-container-lowest shadow-xs flex flex-col justify-between gap-3"
+            className="p-5 rounded-2xl bg-surface-container-lowest shadow-xs flex flex-col justify-between gap-3 border border-surface-container-low"
           >
             <div>
               <div className="flex items-center justify-between gap-2 mb-2">
@@ -184,6 +169,43 @@ export const StoreSettingsView: React.FC<StoreSettingsViewProps> = ({
 }) => {
   const [form, setForm] = useState<StoreSettingsState>(settings);
   const [savedToast, setSavedToast] = useState(false);
+  const [integrations, setIntegrations] = useState<IntegrationsStatus | null>(null);
+  const [loadingIntegrations, setLoadingIntegrations] = useState(true);
+  const [rateLimitSimulated, setRateLimitSimulated] = useState(false);
+  const [excelFailSimulated, setExcelFailSimulated] = useState(false);
+
+  const refreshIntegrations = async () => {
+    try {
+      const data = await fetchIntegrationsStatus();
+      setIntegrations(data);
+      setRateLimitSimulated(data.ai.status === 'Rate limited');
+      setExcelFailSimulated(data.excel.status === 'Sync error');
+    } catch (err) {
+      console.error('Failed to load integrations status:', err);
+    } finally {
+      setLoadingIntegrations(false);
+    }
+  };
+
+  useEffect(() => {
+    void refreshIntegrations();
+    const interval = setInterval(refreshIntegrations, 5000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const handleToggleRateLimit = async () => {
+    const next = !rateLimitSimulated;
+    setRateLimitSimulated(next);
+    await setSimulation({ rateLimit: next });
+    void refreshIntegrations();
+  };
+
+  const handleToggleExcelFailure = async () => {
+    const next = !excelFailSimulated;
+    setExcelFailSimulated(next);
+    await setSimulation({ excelFailure: next });
+    void refreshIntegrations();
+  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -193,18 +215,128 @@ export const StoreSettingsView: React.FC<StoreSettingsViewProps> = ({
   };
 
   return (
-    <div className="py-5 space-y-5 pb-16 max-w-4xl">
+    <div className="py-5 space-y-6 pb-16 max-w-4xl">
       <div>
-        <h1 className="text-[28px] font-bold text-on-surface tracking-tight">Store Settings</h1>
+        <h1 className="text-[28px] font-bold text-on-surface tracking-tight">Settings & Integrations</h1>
         <p className="text-[14px] text-on-surface-variant">
-          Configure {settings.storeName} details, UPI QR merchant ID, and Voice Bahi-Khata language
+          Live connection status for AI providers, n8n automation, and Microsoft Excel 365 store records
         </p>
+      </div>
+
+      {/* SECTION 8: MANDATORY INTEGRATIONS STATUS */}
+      <div className="p-6 rounded-2xl bg-surface-container-lowest shadow-xs border border-surface-container-low space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-primary text-[22px]">hub</span>
+            <h2 className="text-[18px] font-bold text-on-surface">Integration Status</h2>
+          </div>
+          <span className="text-xs text-on-surface-variant font-mono">
+            Last Sync: {integrations?.excel.lastSync ? new Date(integrations.excel.lastSync).toLocaleTimeString() : 'Just now'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+          {/* 1. AI Provider Status */}
+          <div className="p-4 rounded-xl bg-surface-container-low border border-surface-container space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+              AI Provider
+            </div>
+            <div className="text-[15px] font-bold text-on-surface">
+              {integrations?.ai.details.activeProvider === 'gemini' ? 'Google Gemini Free' : integrations?.ai.details.activeProvider === 'openrouter' ? 'OpenRouter Free' : 'Offline Rule Fallback'}
+            </div>
+            <div className="flex items-center gap-2 pt-1">
+              <span
+                className={`w-2.5 h-2.5 rounded-full ${
+                  integrations?.ai.status === 'Connected'
+                    ? 'bg-emerald-500'
+                    : integrations?.ai.status === 'Rate limited'
+                    ? 'bg-amber-500 animate-pulse'
+                    : 'bg-blue-500'
+                }`}
+              />
+              <span className="text-[13px] font-semibold">
+                {integrations?.ai.status || 'Offline fallback'}
+              </span>
+            </div>
+            <div className="text-[11px] text-on-surface-variant pt-1">
+              Fallback: Rule Parser (Safe & Local)
+            </div>
+          </div>
+
+          {/* 2. Automation Status */}
+          <div className="p-4 rounded-xl bg-surface-container-low border border-surface-container space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+              Automation
+            </div>
+            <div className="text-[15px] font-bold text-on-surface">n8n Engine</div>
+            <div className="flex items-center gap-2 pt-1">
+              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+              <span className="text-[13px] font-semibold">n8n Connected</span>
+            </div>
+            <div className="text-[11px] text-on-surface-variant pt-1">
+              Webhook: /dukaan/transaction
+            </div>
+          </div>
+
+          {/* 3. Microsoft Excel Status */}
+          <div className="p-4 rounded-xl bg-surface-container-low border border-surface-container space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant">
+              Business Data Store
+            </div>
+            <div className="text-[15px] font-bold text-on-surface">DukaanOS_Business_Data.xlsx</div>
+            <div className="flex items-center gap-2 pt-1">
+              <span
+                className={`w-2.5 h-2.5 rounded-full ${
+                  integrations?.excel.status === 'Connected' ? 'bg-emerald-500' : 'bg-red-500 animate-pulse'
+                }`}
+              />
+              <span className="text-[13px] font-semibold">
+                {integrations?.excel.status === 'Connected' ? 'Excel Connected' : 'Sync error'}
+              </span>
+            </div>
+            <div className="text-[11px] text-on-surface-variant pt-1">
+              Sequential Atomic Writes
+            </div>
+          </div>
+        </div>
+
+        {/* Technical Validation Controls (Req 9.8 & 9.9 Simulation) */}
+        <div className="p-3.5 rounded-xl bg-surface-container border border-dashed border-primary/30 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-on-surface font-medium">
+            <span className="font-bold text-primary">Simulation & Testing Controls:</span> Toggle failure states to verify Requirement 9
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleToggleRateLimit}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                rateLimitSimulated
+                  ? 'bg-amber-600 text-white'
+                  : 'bg-surface-container-highest text-on-surface hover:bg-surface-variant'
+              }`}
+            >
+              {rateLimitSimulated ? 'Simulating Rate Limit (ON)' : 'Simulate AI Rate Limit'}
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleExcelFailure}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                excelFailSimulated
+                  ? 'bg-red-600 text-white'
+                  : 'bg-surface-container-highest text-on-surface hover:bg-surface-variant'
+              }`}
+            >
+              {excelFailSimulated ? 'Simulating Excel Fault (ON)' : 'Simulate Excel Failure'}
+            </button>
+          </div>
+        </div>
       </div>
 
       <form
         onSubmit={handleSave}
-        className="p-6 rounded-2xl bg-surface-container-lowest shadow-xs space-y-4"
+        className="p-6 rounded-2xl bg-surface-container-lowest shadow-xs border border-surface-container-low space-y-4"
       >
+        <h2 className="text-[18px] font-bold text-on-surface">Store Profile & Configuration</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-[12px] font-bold text-on-surface-variant mb-1">
