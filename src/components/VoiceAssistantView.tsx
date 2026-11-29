@@ -29,7 +29,7 @@ const SAMPLE_PROMPTS = [
   },
   {
     lang: 'Hindi (Repayment)',
-    text: 'Ramesh ne 500 rupaye cash diye udhaar jama karo',
+    text: 'Suresh ne 500 rupaye cash diye udhaar jama karo',
   },
   {
     lang: 'Hinglish (Cash Sale)',
@@ -250,17 +250,11 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
       recognition.onerror = (event: any) => {
         console.warn('SpeechRecognition error:', event.error);
         if (event.error === 'network') {
-          // WebSpeech Google cloud backend was blocked by local sandbox/browser proxy.
-          // Fall back seamlessly to recorded audio base64 or instant Kirana parse
-          console.info('Switching to local audio pipeline due to network speech restrictions.');
-          if (!transcript.trim()) {
-            setTranscript('Ramesh ko 2 kilo rice udhaar diya, 120 rupaye.');
-            void handleParse('Ramesh ko 2 kilo rice udhaar diya, 120 rupaye.');
-          }
+          setParseError('Voice speech recognition was interrupted by browser network restrictions. You can type any transaction below or click an example prompt.');
         } else if (event.error === 'no-speech') {
           setParseError('No speech was detected. Please speak closer to your microphone or click an example prompt.');
         } else if (event.error === 'not-allowed') {
-          setParseError('Microphone permission blocked. Please enable microphone permissions in your browser.');
+          setParseError('Microphone permission blocked. Please enable microphone permissions in your browser address bar.');
         }
         cleanupAudio();
       };
@@ -328,18 +322,21 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
             : p.transactionType === 'RECORD_EXPENSE'
             ? 'expense'
             : 'stock_add',
-        customerName: tData.customerName || 'Walk-in Customer',
+        customerName: tData.customerName || (p.transactionType === 'RECORD_SALE' ? 'Walk-in Customer' : ''),
         paymentMethod: tData.paymentMethod === 'CREDIT' ? 'Udhaar' : tData.paymentMethod === 'UPI' ? 'UPI' : 'Cash',
-        items: [
+        items: tData.productName ? [
           {
-            name: tData.productName || 'Rice',
+            productId: tData.productId,
+            name: tData.productName,
             quantity: tData.quantity || 1,
-            unit: 'kg',
-            unitPrice: tData.unitPrice || 60,
-            lineTotal: tData.total || 120,
+            unit: tData.unit || 'units',
+            unitPrice: tData.unitPrice || (tData.total && tData.quantity ? Math.round(tData.total / tData.quantity) : tData.total || 0),
+            lineTotal: tData.total || tData.amount || 0,
           },
-        ],
-        totalAmount: tData.total || tData.amount || 120,
+        ] : [],
+        totalAmount: tData.total || tData.amount || 0,
+        expenseCategory: tData.category,
+        expenseNote: tData.description || transcript,
         replyText: parsedData.interpretation.message,
       };
 
@@ -446,7 +443,7 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
             onKeyDown={(e) => {
               if (e.key === 'Enter') void handleParse();
             }}
-            placeholder='e.g. "Ramesh ko 2 kilo rice udhaar diya, 120 rupaye."'
+            placeholder='Type or speak transaction, e.g. "5 packet doodh cash sale 135 rupaye" or "Anita ko 1 kg cheeni udhaar"'
             className="flex-1 h-12 px-4 rounded-xl bg-slate-50 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-700/30 border border-slate-200"
           />
           <button
@@ -507,7 +504,7 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
                 </span>
               </div>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-200 text-emerald-900">
-                Model: {parsedData.interpretation.provider || 'AI Engine'} (Confidence: {(parsedData.interpretation.confidence * 100).toFixed(0)}%)
+                Model: {parsedData.interpretation.provider === 'fallback' ? 'Local NLP Engine' : (parsedData.interpretation.provider || 'AI Engine')} (Confidence: {(parsedData.interpretation.confidence * 100).toFixed(0)}%)
               </span>
             </div>
 
@@ -515,24 +512,120 @@ export const VoiceAssistantView: React.FC<VoiceAssistantViewProps> = ({
               "{parsedData.interpretation.message}"
             </p>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
-                <div className="text-slate-500 font-medium">Customer:</div>
-                <div className="font-bold text-sm text-slate-900">{parsedData.readyTransactionPayload.transactionData.customerName || 'None'}</div>
+            {/* Contextual Grid based on transactionType */}
+            {parsedData.readyTransactionPayload.transactionType === 'RECORD_SALE' && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Customer:</div>
+                  <div className="font-bold text-sm text-slate-900 truncate">
+                    {parsedData.readyTransactionPayload.transactionData.customerName || 'Walk-in Customer'}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Product:</div>
+                  <div className="font-bold text-sm text-slate-900 truncate">
+                    {parsedData.readyTransactionPayload.transactionData.productName || 'Items'} ({parsedData.readyTransactionPayload.transactionData.quantity || 1} {parsedData.readyTransactionPayload.transactionData.unit || 'units'})
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Amount:</div>
+                  <div className="font-bold text-sm text-emerald-800">
+                    {formatINR(parsedData.readyTransactionPayload.transactionData.total || parsedData.readyTransactionPayload.transactionData.amount || 0)}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Payment Mode:</div>
+                  <div className="font-bold text-sm text-amber-800">
+                    {parsedData.readyTransactionPayload.transactionData.paymentMethod}
+                  </div>
+                </div>
               </div>
-              <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
-                <div className="text-slate-500 font-medium">Product:</div>
-                <div className="font-bold text-sm text-slate-900">{parsedData.readyTransactionPayload.transactionData.productName || 'Rice'} ({parsedData.readyTransactionPayload.transactionData.quantity || 1} kg)</div>
+            )}
+
+            {parsedData.readyTransactionPayload.transactionType === 'RECORD_PAYMENT' && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Customer:</div>
+                  <div className="font-bold text-sm text-slate-900 truncate">
+                    {parsedData.readyTransactionPayload.transactionData.customerName || 'Customer'}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Operation:</div>
+                  <div className="font-bold text-sm text-indigo-700">Udhaar Repayment</div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Amount Received:</div>
+                  <div className="font-bold text-sm text-emerald-800">
+                    {formatINR(parsedData.readyTransactionPayload.transactionData.amount || 0)}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Payment Mode:</div>
+                  <div className="font-bold text-sm text-amber-800">
+                    {parsedData.readyTransactionPayload.transactionData.paymentMethod || 'CASH'}
+                  </div>
+                </div>
               </div>
-              <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
-                <div className="text-slate-500 font-medium">Amount:</div>
-                <div className="font-bold text-sm text-emerald-800">{formatINR(parsedData.readyTransactionPayload.transactionData.total || parsedData.readyTransactionPayload.transactionData.amount || 0)}</div>
+            )}
+
+            {parsedData.readyTransactionPayload.transactionType === 'RECORD_EXPENSE' && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Expense Category:</div>
+                  <div className="font-bold text-sm text-slate-900 truncate">
+                    {parsedData.readyTransactionPayload.transactionData.category || 'Store Expense'}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Note / Purpose:</div>
+                  <div className="font-bold text-sm text-slate-700 truncate">
+                    {parsedData.readyTransactionPayload.transactionData.description || 'Shop Expense'}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Amount:</div>
+                  <div className="font-bold text-sm text-rose-700">
+                    {formatINR(parsedData.readyTransactionPayload.transactionData.amount || 0)}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Paid Via:</div>
+                  <div className="font-bold text-sm text-amber-800">
+                    {parsedData.readyTransactionPayload.transactionData.paymentMethod || 'CASH'}
+                  </div>
+                </div>
               </div>
-              <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
-                <div className="text-slate-500 font-medium">Payment Mode:</div>
-                <div className="font-bold text-sm text-amber-800">{parsedData.readyTransactionPayload.transactionData.paymentMethod}</div>
+            )}
+
+            {parsedData.readyTransactionPayload.transactionType === 'ADD_INVENTORY' && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Restock Product:</div>
+                  <div className="font-bold text-sm text-slate-900 truncate">
+                    {parsedData.readyTransactionPayload.transactionData.productName || 'Stock Item'}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Quantity Inward:</div>
+                  <div className="font-bold text-sm text-blue-700">
+                    +{parsedData.readyTransactionPayload.transactionData.quantity || 1} {parsedData.readyTransactionPayload.transactionData.unit || 'units'}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Supplier:</div>
+                  <div className="font-bold text-sm text-slate-800 truncate">
+                    {parsedData.readyTransactionPayload.transactionData.supplier || 'Gupta Wholesalers'}
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white border border-emerald-100">
+                  <div className="text-slate-500 font-medium">Status:</div>
+                  <div className="font-bold text-sm text-emerald-800">
+                    Ready to Restock
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="flex items-center justify-end gap-3 pt-2">
               <button

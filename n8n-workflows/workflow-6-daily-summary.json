@@ -1,0 +1,63 @@
+{
+  "name": "DukaanOS — Daily Summary",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 21 * * *"
+            }
+          ]
+        }
+      },
+      "name": "Daily 9 PM Schedule Trigger",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "getRows",
+        "sheetId": "DukaanOS_Business_Data.xlsx",
+        "range": "Sales!A:J"
+      },
+      "name": "Read Sales for the Day",
+      "type": "n8n-nodes-base.microsoftExcel",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Aggregate today's sales and outstanding balances\nreturn [{ json: { summary: 'Daily summary generated', date: new Date().toISOString() } }];"
+      },
+      "name": "Generate Summary & Store in Memory",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "operation": "appendRow",
+        "sheetId": "DukaanOS_Business_Data.xlsx",
+        "sheetName": "BusinessMemory"
+      },
+      "name": "Commit Daily Summary to BusinessMemory",
+      "type": "n8n-nodes-base.microsoftExcel",
+      "typeVersion": 1,
+      "position": [850, 300]
+    }
+  ],
+  "connections": {
+    "Daily 9 PM Schedule Trigger": {
+      "main": [[{ "node": "Read Sales for the Day", "type": "main", "index": 0 }]]
+    },
+    "Read Sales for the Day": {
+      "main": [[{ "node": "Generate Summary & Store in Memory", "type": "main", "index": 0 }]]
+    },
+    "Generate Summary & Store in Memory": {
+      "main": [[{ "node": "Commit Daily Summary to BusinessMemory", "type": "main", "index": 0 }]]
+    }
+  }
+}

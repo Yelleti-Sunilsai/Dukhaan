@@ -4,9 +4,10 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "tsx server.ts",
+    "dev": "tsx backend/server.ts",
     "build": "vite build",
-    "start": "tsx server.ts",
+    "start": "tsx backend/server.ts",
+    "test": "tsx backend/src/testAllRequirements.ts",
     "preview": "vite preview",
     "lint": "tsc --noEmit"
   },

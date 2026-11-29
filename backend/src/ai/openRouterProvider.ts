@@ -27,17 +27,17 @@ Return JSON matching:
   "confidence": 0.95,
   "requiresConfirmation": true,
   "entities": {
-    "customer": "Ramesh",
-    "product": "Rice",
-    "productId": "prod-rice",
-    "quantity": 2,
-    "unit": "kg",
-    "amount": 120,
-    "unitPrice": 60,
+    "customer": "Customer Name",
+    "product": "Product Name",
+    "productId": "matched productId if found or empty string",
+    "quantity": 1,
+    "unit": "unit",
+    "amount": 100,
+    "unitPrice": 100,
     "paymentMethod": "CREDIT"
   },
   "missingFields": [],
-  "message": "I understood that you sold 2kg rice to Ramesh for ₹120 on credit."
+  "message": "Human friendly summary of the transaction"
 }`;
 
   const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {

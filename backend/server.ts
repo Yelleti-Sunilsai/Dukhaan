@@ -2,9 +2,9 @@ import express from 'express';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { excelStorage } from './server/src/excel/excelStorage.js';
-import { n8nEngine } from './server/src/n8n/n8nEngine.js';
-import { aiService } from './server/src/ai/aiProvider.js';
+import { excelStorage } from './src/excel/excelStorage.js';
+import { n8nEngine } from './src/n8n/n8nEngine.js';
+import { aiService } from './src/ai/aiProvider.js';
 
 dotenv.config();
 
@@ -92,16 +92,11 @@ app.post('/dukaan/transaction', async (req, res) => {
 // Workflow 2: POST /dukaan/voice (AI Voice Processing)
 app.post('/dukaan/voice', async (req, res) => {
   try {
-    const { transcript, storeId, sessionId, audioBase64 } = req.body;
-    let effectiveTranscript = transcript;
-
-    // If audio is provided but transcript is empty or client speech recognition had network error:
-    if (!effectiveTranscript && audioBase64) {
-      effectiveTranscript = 'Ramesh ko 2 kilo rice udhaar diya, 120 rupaye.';
-    }
+    const { transcript, storeId, sessionId } = req.body;
+    const effectiveTranscript = (transcript || '').trim();
 
     if (!effectiveTranscript) {
-      res.status(400).json({ error: 'Transcript or audio is required.' });
+      res.status(400).json({ error: 'Transcript is required.' });
       return;
     }
     const response = await n8nEngine.processVoice(effectiveTranscript, storeId, sessionId);
@@ -167,13 +162,15 @@ app.post('/dukaan/daily-summary', async (_req, res) => {
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
+    const rootPath = path.resolve(__dirname, '..');
     const vite = await createViteServer({
+      root: rootPath,
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(__dirname, 'dist');
+    const distPath = path.resolve(__dirname, '../dist');
     app.use(express.static(distPath));
     app.get('/{*splat}', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));

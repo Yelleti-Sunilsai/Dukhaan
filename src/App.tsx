@@ -152,17 +152,20 @@ export default function App() {
             totalSpent: Number(c.totalPurchases) || 0,
           }));
 
-          const excelTransactions: SaleTransaction[] = (dashboard.recentTransactions || []).map((s: any) => ({
-            id: s.saleId,
-            time: s.createdAt ? new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Today',
-            customerId: s.customerId,
-            customerName: s.customerId === 'cust-walkin' ? 'Walk-in Customer' : 'Customer',
-            customerSubtext: s.paymentMethod,
-            itemsSummary: 'Store Items',
-            paymentMethod: s.paymentMethod === 'CREDIT' ? 'Udhaar' : s.paymentMethod === 'UPI' ? 'UPI' : 'Cash',
-            amount: Number(s.total) || 0,
-            costAmount: Math.round((Number(s.total) || 0) * 0.75),
-          }));
+          const excelTransactions: SaleTransaction[] = (dashboard.recentTransactions || []).map((s: any) => {
+            const matchedCust = excelCustomers.find((c) => c.id === s.customerId);
+            return {
+              id: s.saleId,
+              time: s.createdAt ? new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Today',
+              customerId: s.customerId,
+              customerName: matchedCust ? matchedCust.name : (s.customerId === 'cust-walkin' ? 'Walk-in Customer' : 'Counter Sale'),
+              customerSubtext: s.paymentMethod,
+              itemsSummary: 'Store Items',
+              paymentMethod: s.paymentMethod === 'CREDIT' ? 'Udhaar' : s.paymentMethod === 'UPI' ? 'UPI' : 'Cash',
+              amount: Number(s.total) || 0,
+              costAmount: Math.round((Number(s.total) || 0) * 0.75),
+            };
+          });
 
           return {
             ...prev,
@@ -258,6 +261,7 @@ export default function App() {
     paymentMethod: PaymentMethod;
     upiProvider?: string;
     overrideTotal?: number;
+    skipExcelSync?: boolean;
   }) => {
     const computedTotal =
       payload.overrideTotal ?? payload.items.reduce((sum, i) => sum + i.lineTotal, 0);
@@ -346,35 +350,37 @@ export default function App() {
       };
     });
 
-    // Synchronize to n8n Master Transaction Processor & Microsoft Excel
-    void sendN8nTransaction({
-      transactionId: newTx.id,
-      storeId: 'store-main',
-      transactionType: 'RECORD_SALE',
-      source: 'MANUAL',
-      transactionData: {
-        customerName: payload.customerName,
-        customerId: payload.customerId,
-        productName: payload.items[0]?.name || 'Kirana items',
-        productId: payload.items[0]?.productId,
-        quantity: payload.items[0]?.quantity || 1,
-        unitPrice: payload.items[0]?.unitPrice || computedTotal,
-        total: computedTotal,
-        paymentMethod: payload.paymentMethod === 'Udhaar' ? 'CREDIT' : payload.paymentMethod === 'UPI' ? 'UPI' : 'CASH',
-      },
-      timestamp: new Date().toISOString(),
-    }).then(() => {
-      showToast(`✓ Excel synchronized via n8n for ${newTx.id}`);
-    }).catch((err) => {
-      showToast(`⚠ Excel write error: ${err.message}`);
-    });
+    // Synchronize to n8n Master Transaction Processor & Microsoft Excel (unless already synced)
+    if (!payload.skipExcelSync) {
+      void sendN8nTransaction({
+        transactionId: newTx.id,
+        storeId: 'store-main',
+        transactionType: 'RECORD_SALE',
+        source: 'MANUAL',
+        transactionData: {
+          customerName: payload.customerName,
+          customerId: payload.customerId,
+          productName: payload.items[0]?.name || 'Kirana items',
+          productId: payload.items[0]?.productId,
+          quantity: payload.items[0]?.quantity || 1,
+          unitPrice: payload.items[0]?.unitPrice || computedTotal,
+          total: computedTotal,
+          paymentMethod: payload.paymentMethod === 'Udhaar' ? 'CREDIT' : payload.paymentMethod === 'UPI' ? 'UPI' : 'CASH',
+        },
+        timestamp: new Date().toISOString(),
+      }).then(() => {
+        showToast(`✓ Excel synchronized via n8n for ${newTx.id}`);
+      }).catch((err) => {
+        showToast(`⚠ Excel write error: ${err.message}`);
+      });
+    }
 
     showToast(
       `Bill ${newTx.id} (${formatINR(computedTotal)} via ${payload.paymentMethod}) recorded`,
     );
   };
 
-  const addExpense = (payload: Omit<ExpenseRecord, 'id' | 'time'>) => {
+  const addExpense = (payload: Omit<ExpenseRecord, 'id' | 'time'> & { skipExcelSync?: boolean }) => {
     const newExp: ExpenseRecord = {
       ...payload,
       id: `EXP-${202 + store.expenses.length}`,
@@ -384,18 +390,20 @@ export default function App() {
       ...prev,
       expenses: [newExp, ...prev.expenses],
     }));
-    void sendN8nTransaction({
-      transactionId: newExp.id,
-      storeId: 'store-main',
-      transactionType: 'RECORD_EXPENSE',
-      source: 'MANUAL',
-      transactionData: {
-        category: payload.category,
-        amount: payload.amount,
-        description: payload.title,
-        paymentMethod: payload.paymentMode.toUpperCase(),
-      },
-    }).catch(err => console.warn('Expense sync error:', err));
+    if (!payload.skipExcelSync) {
+      void sendN8nTransaction({
+        transactionId: newExp.id,
+        storeId: 'store-main',
+        transactionType: 'RECORD_EXPENSE',
+        source: 'MANUAL',
+        transactionData: {
+          category: payload.category,
+          amount: payload.amount,
+          description: payload.title,
+          paymentMethod: payload.paymentMode.toUpperCase(),
+        },
+      }).catch(err => console.warn('Expense sync error:', err));
+    }
     showToast(`Expense logged: ${newExp.title} (${formatINR(newExp.amount)})`);
   };
 
@@ -444,7 +452,7 @@ export default function App() {
     showToast(`Added ${created.name} to inventory`);
   };
 
-  const settleUdhaar = (customerId: string, amount: number, mode: 'Cash' | 'UPI') => {
+  const settleUdhaar = (customerId: string, amount: number, mode: 'Cash' | 'UPI', skipExcelSync?: boolean) => {
     const cust = store.customers.find((c) => c.id === customerId);
     setStore((prev) => ({
       ...prev,
@@ -460,18 +468,20 @@ export default function App() {
       settledCashToday: mode === 'Cash' ? prev.settledCashToday + amount : prev.settledCashToday,
       settledUpiToday: mode === 'UPI' ? prev.settledUpiToday + amount : prev.settledUpiToday,
     }));
-    void sendN8nTransaction({
-      transactionId: `tx-pay-${Date.now()}`,
-      storeId: 'store-main',
-      transactionType: 'RECORD_PAYMENT',
-      source: 'MANUAL',
-      transactionData: {
-        customerId,
-        customerName: cust?.name,
-        amount,
-        paymentMethod: mode.toUpperCase(),
-      },
-    }).catch(err => console.warn('Payment sync error:', err));
+    if (!skipExcelSync) {
+      void sendN8nTransaction({
+        transactionId: `tx-pay-${Date.now()}`,
+        storeId: 'store-main',
+        transactionType: 'RECORD_PAYMENT',
+        source: 'MANUAL',
+        transactionData: {
+          customerId,
+          customerName: cust?.name,
+          amount,
+          paymentMethod: mode.toUpperCase(),
+        },
+      }).catch(err => console.warn('Payment sync error:', err));
+    }
     showToast(`Received ${formatINR(amount)} (${mode}) from ${cust?.name ?? 'customer'}`);
   };
 
@@ -490,7 +500,8 @@ export default function App() {
     const matchedCustomer = store.customers.find(
       (c) =>
         c.name.toLowerCase() === action.customerName.toLowerCase() ||
-        c.name.toLowerCase().includes(action.customerName.toLowerCase().split(' ')[0]),
+        c.name.toLowerCase().includes(action.customerName.toLowerCase().split(' ')[0]) ||
+        action.customerName.toLowerCase().includes(c.name.toLowerCase().split(' ')[0]),
     );
 
     if (action.intent === 'sale' || action.intent === 'udhaar_add') {
@@ -514,26 +525,43 @@ export default function App() {
         paymentMethod: mode,
         upiProvider: mode === 'UPI' ? 'PhonePe' : undefined,
         overrideTotal: action.totalAmount,
+        skipExcelSync: true, // Already committed to Excel in VoiceAssistantView
       });
-    } else if (action.intent === 'udhaar_payment' && matchedCustomer) {
-      const amt = Math.min(matchedCustomer.udhaarBalance, action.totalAmount || 0);
-      if (amt > 0) {
-        settleUdhaar(matchedCustomer.id, amt, action.paymentMethod === 'UPI' ? 'UPI' : 'Cash');
+    } else if (action.intent === 'udhaar_payment') {
+      const custId = matchedCustomer?.id;
+      if (custId) {
+        settleUdhaar(custId, action.totalAmount || 0, action.paymentMethod === 'UPI' ? 'UPI' : 'Cash', true);
+      } else {
+        setStore((prev) => ({
+          ...prev,
+          settledCashToday: action.paymentMethod === 'Cash' ? prev.settledCashToday + action.totalAmount : prev.settledCashToday,
+          settledUpiToday: action.paymentMethod === 'UPI' ? prev.settledUpiToday + action.totalAmount : prev.settledUpiToday,
+        }));
       }
     } else if (action.intent === 'expense') {
       addExpense({
         title: action.expenseNote || transcript,
-        category: (action.expenseCategory as ExpenseRecord['category']) || 'Misc',
-        amount: action.totalAmount || 100,
+        category: (action.expenseCategory === 'Refreshments' || action.expenseCategory === 'Tea & Staff'
+          ? 'Tea & Staff'
+          : action.expenseCategory === 'Utilities'
+          ? 'Utilities'
+          : action.expenseCategory === 'Logistics'
+          ? 'Logistics'
+          : action.expenseCategory === 'Supplier Purchase'
+          ? 'Supplier Purchase'
+          : 'Misc'),
+        amount: action.totalAmount || 0,
         paymentMode: action.paymentMethod === 'UPI' ? 'UPI' : 'Cash',
         note: 'Logged via Voice Bahi-Khata',
+        skipExcelSync: true, // Already committed to Excel in VoiceAssistantView
       });
     } else if (action.intent === 'stock_add') {
       action.items.forEach((it) => {
         const matchedProd = store.products.find(
           (p) =>
             p.id === it.productId ||
-            p.name.toLowerCase().includes(it.name.toLowerCase().split(' ')[0]),
+            p.name.toLowerCase().includes(it.name.toLowerCase().split(' ')[0]) ||
+            it.name.toLowerCase().includes(p.name.toLowerCase().split(' ')[0]),
         );
         if (matchedProd) {
           restockProduct(matchedProd.id, Math.max(1, it.quantity), matchedProd.supplier);

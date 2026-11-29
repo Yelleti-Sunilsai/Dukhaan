@@ -442,6 +442,10 @@ export class N8nAutomationEngine {
       }))
     );
 
+    const matchedCustomer = interpretation.entities.customer
+      ? customers.find(c => c.name.toLowerCase() === interpretation.entities.customer?.toLowerCase() || c.name.toLowerCase().includes(interpretation.entities.customer?.toLowerCase() || ''))
+      : undefined;
+
     // Return structured confirmation-ready response; NEVER execute financial transaction directly
     return {
       status: 'CONFIRMATION_REQUIRED',
@@ -457,15 +461,18 @@ export class N8nAutomationEngine {
         source: 'VOICE',
         transactionData: {
           customerName: interpretation.entities.customer,
-          customerId: interpretation.entities.customer ? undefined : undefined,
+          customerId: matchedCustomer?.customerId,
           productName: interpretation.entities.product,
           productId: interpretation.entities.productId,
           quantity: interpretation.entities.quantity || 1,
+          unit: interpretation.entities.unit || 'units',
           unitPrice: interpretation.entities.unitPrice,
           total: interpretation.entities.amount,
           paymentMethod: interpretation.entities.paymentMethod || 'CASH',
           category: interpretation.entities.expenseCategory,
           amount: interpretation.entities.amount,
+          supplier: (interpretation.entities as any).supplier,
+          description: interpretation.entities.notes || interpretation.message,
         },
         timestamp: new Date().toISOString(),
       },

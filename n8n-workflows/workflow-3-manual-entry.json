@@ -1,0 +1,46 @@
+{
+  "name": "DukaanOS — Manual Entry",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dukaan/manual",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "name": "Manual Entry Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const body = items[0].json.body;\nreturn [{ json: { ...body, source: 'MANUAL', timestamp: body.timestamp || new Date().toISOString() } }];"
+      },
+      "name": "Format Transaction",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:3000/dukaan/transaction",
+        "options": {},
+        "requestMethod": "POST",
+        "jsonParameters": true
+      },
+      "name": "Forward To Master Transaction Processor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [650, 300]
+    }
+  ],
+  "connections": {
+    "Manual Entry Trigger": {
+      "main": [[{ "node": "Format Transaction", "type": "main", "index": 0 }]]
+    },
+    "Format Transaction": {
+      "main": [[{ "node": "Forward To Master Transaction Processor", "type": "main", "index": 0 }]]
+    }
+  }
+}

@@ -25,6 +25,7 @@ export const ParsedEntitiesSchema = z.object({
   paymentMethod: z.enum(['CASH', 'UPI', 'CREDIT']).optional(),
   expenseCategory: z.string().optional(),
   notes: z.string().optional(),
+  supplier: z.string().optional(),
 });
 
 export type ParsedEntities = z.infer<typeof ParsedEntitiesSchema>;
@@ -36,7 +37,7 @@ export const AIInterpretationResultSchema = z.object({
   entities: ParsedEntitiesSchema,
   missingFields: z.array(z.string()),
   message: z.string(),
-  provider: z.enum(['gemini', 'openrouter', 'fallback']).optional(),
+  provider: z.enum(['gemini', 'openrouter', 'fallback', 'local', 'ollama']).or(z.string()).optional(),
 });
 
 export type AIInterpretationResult = z.infer<typeof AIInterpretationResultSchema>;

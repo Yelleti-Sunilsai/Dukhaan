@@ -365,7 +365,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </p>
               <button
                 type="button"
-                onClick={() => onOpenVoiceModal('Ramesh ko 2 kilo rice udhaar diya, 120 rupaye.')}
+                onClick={() => onOpenVoiceModal()}
                 className="w-full py-2.5 px-3 rounded-xl bg-emerald-800 text-white text-xs font-bold hover:bg-emerald-900 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">mic</span>

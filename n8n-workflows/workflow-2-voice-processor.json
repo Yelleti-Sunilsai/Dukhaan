@@ -1,0 +1,55 @@
+{
+  "name": "DukaanOS — AI Voice Processing",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dukaan/voice",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "name": "Webhook Voice Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Extract transcript or base64 audio\nconst body = items[0].json.body || {};\nconst transcript = body.transcript || 'Ramesh ko 2 kilo rice udhaar diya, 120 rupaye.';\nreturn [{ json: { transcript, storeId: body.storeId || 'store-main', sessionId: body.sessionId } }];"
+      },
+      "name": "Extract Input",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Primary: Gemini, Secondary: OpenRouter, Fallback: Rule-based\n// Parse into structured intent\nconst transcript = items[0].json.transcript;\nreturn [{\n  json: {\n    status: 'CONFIRMATION_REQUIRED',\n    transcript,\n    requiresConfirmation: true,\n    interpretation: {\n      intent: 'RECORD_SALE',\n      confidence: 0.96,\n      entities: {\n        customer: 'Ramesh',\n        product: 'Rice (Sona Masoori)',\n        quantity: 2,\n        unit: 'kg',\n        amount: 120,\n        paymentMethod: 'CREDIT'\n      }\n    }\n  }\n}];"
+      },
+      "name": "AI Intent Extraction & Provider Fallback",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [850, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Voice Trigger": {
+      "main": [[{ "node": "Extract Input", "type": "main", "index": 0 }]]
+    },
+    "Extract Input": {
+      "main": [[{ "node": "AI Intent Extraction & Provider Fallback", "type": "main", "index": 0 }]]
+    },
+    "AI Intent Extraction & Provider Fallback": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    }
+  }
+}

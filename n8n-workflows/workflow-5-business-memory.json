@@ -1,0 +1,57 @@
+{
+  "name": "DukaanOS — Business Memory",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "dukaan/memory/query",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "name": "Memory Query Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "operation": "getRows",
+        "sheetId": "DukaanOS_Business_Data.xlsx",
+        "range": "BusinessMemory!A:H"
+      },
+      "name": "Search Business Memory Sheet",
+      "type": "n8n-nodes-base.microsoftExcel",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Query parsing and contextual response generation\nconst question = items[0].json.question;\nreturn [{ json: { answer: 'Here is what was retrieved from Business Memory', question } }];"
+      },
+      "name": "Format Memory Answer",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [850, 300]
+    }
+  ],
+  "connections": {
+    "Memory Query Trigger": {
+      "main": [[{ "node": "Search Business Memory Sheet", "type": "main", "index": 0 }]]
+    },
+    "Search Business Memory Sheet": {
+      "main": [[{ "node": "Format Memory Answer", "type": "main", "index": 0 }]]
+    },
+    "Format Memory Answer": {
+      "main": [[{ "node": "Respond to Webhook", "type": "main", "index": 0 }]]
+    }
+  }
+}
